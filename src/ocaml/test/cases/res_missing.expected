@@ -1,0 +1,4 @@
+cases/res_missing.f90:5:14: error: 
+5 |     function h(x)
+                 ^
+Declaration missing for result of function 'h'

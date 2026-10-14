@@ -1,0 +1,6 @@
+cases/param_init.f90:5:31: error: 
+5 |         integer, parameter :: y
+                                  ^
+Undefined 'parameter'
+The variable above has attribute 'parameter' but is
+missing an initializer.

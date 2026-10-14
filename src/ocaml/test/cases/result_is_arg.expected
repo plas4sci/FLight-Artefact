@@ -1,0 +1,5 @@
+cases/result_is_arg.f90:5:22: error: 
+5 |     integer function f(f)
+                         ^
+The function name 'f' cannot also be a dummy argument,
+because it is the function's result variable.

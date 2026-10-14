@@ -1,0 +1,4 @@
+cases/arg_decl_missing.f90:5:25: error: 
+5 |     subroutine foo (x1, x2)
+                            ^^
+Declaration missing for dummy argument "x2"

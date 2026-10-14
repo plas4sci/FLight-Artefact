@@ -1,0 +1,4 @@
+cases/res_param.f90:7:18: error: 
+7 |         integer, parameter :: p(3) = [1, 2, 3]
+                     ^^^^^^^^^
+Invalid attribute for result: parameter

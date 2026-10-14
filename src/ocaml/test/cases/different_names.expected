@@ -1,0 +1,10 @@
+cases/different_names.f90:3:13: error: 
+3 | end program world
+                ^^^^^
+Different name "world" for end of program unit.
+Previous name was here:
+
+         
+1 | program hello
+            ^^^^^
+

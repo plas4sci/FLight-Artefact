@@ -1,0 +1,6 @@
+cases/result_redeclared_arr.f90:7:20: error: 
+7 |         integer :: g(10)
+                       ^
+The result 'g' is already typed in the function header.
+Remove this declaration, or remove the type from the header
+to declare the result explicitly.

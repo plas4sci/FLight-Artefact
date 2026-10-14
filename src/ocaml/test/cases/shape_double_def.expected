@@ -1,0 +1,6 @@
+cases/shape_double_def.f90:3:33: error: 
+3 |     integer, dimension(10) :: x(20)
+                                    ^^
+Double definition of shape
+The shape of a variable can only be defined once
+per declaration.

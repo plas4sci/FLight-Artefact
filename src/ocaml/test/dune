@@ -1,0 +1,18 @@
+(include dune.inc)
+
+(executable
+ (name dune_gen)
+ (modules dune_gen))
+
+(rule
+ (deps
+  (source_tree cases))
+ (action
+  (with-stdout-to
+   dune.inc.gen
+   (run ./dune_gen.exe))))
+
+(rule
+ (alias runtest)
+ (action
+  (diff dune.inc dune.inc.gen)))

@@ -1,0 +1,5 @@
+cases/result_is_arg_explicit.f90:5:14: error: 
+5 |     function f(f)
+                 ^
+The function name 'f' cannot also be a dummy argument,
+because it is the function's result variable.

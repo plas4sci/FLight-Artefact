@@ -1,0 +1,6 @@
+cases/undefined_parameter.f90:3:27: error: 
+3 |     integer, parameter :: x
+                              ^
+Undefined 'parameter'
+The variable above has attribute 'parameter' but is
+missing an initializer.

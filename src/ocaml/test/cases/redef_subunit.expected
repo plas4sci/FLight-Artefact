@@ -1,0 +1,8 @@
+cases/redef_subunit.f90:9:16: error: 
+9 |     subroutine foo (x)
+                   ^^^
+Illegal redefinition of symbol "foo".
+Previous definition was here:
+5 |     subroutine foo (x)
+                   ^^^
+

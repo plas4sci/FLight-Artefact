@@ -1,0 +1,4 @@
+cases/same_attribute.f90:3:14: error: 
+3 |     integer, pointer, pointer :: i
+                 ^^^^^^^
+Attribute 'pointer' is specified more than once.

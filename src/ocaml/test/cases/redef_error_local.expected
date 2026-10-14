@@ -1,0 +1,8 @@
+cases/redef_error_local.f90:5:16: error: 
+5 |     integer :: x
+                   ^
+Illegal redefinition of symbol "x".
+Previous definition was here:
+4 |     integer :: x
+                   ^
+

@@ -1,0 +1,4 @@
+cases/missing_intent.f90:6:20: error: 
+6 |         integer :: x
+                       ^
+Missing intent for dummy argument "x"

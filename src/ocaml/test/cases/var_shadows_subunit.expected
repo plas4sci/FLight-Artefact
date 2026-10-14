@@ -1,0 +1,8 @@
+cases/var_shadows_subunit.f90:3:16: error: 
+3 |     integer :: foo
+                   ^^^
+Illegal redefinition of symbol "foo".
+Previous definition was here:
+6 |     subroutine foo (x)
+                   ^^^
+

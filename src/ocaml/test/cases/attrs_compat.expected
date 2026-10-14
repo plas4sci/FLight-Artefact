@@ -1,0 +1,9 @@
+cases/attrs_compat.f90:3:14: error: 
+3 |     integer, pointer, target :: a
+                 ^^^^^^^
+Attributes 'pointer' and 'target' are incompatible.
+
+cases/attrs_compat.f90:4:14: error: 
+4 |     integer, pointer, allocatable :: b
+                 ^^^^^^^
+Attributes 'pointer' and 'allocatable' are incompatible.

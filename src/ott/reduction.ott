@@ -1,0 +1,1775 @@
+%% reduction.ott — FLight operational semantics.  Requires syntax.ott.
+%% Rocq output: make rocq
+
+defns
+  JAux :: '' ::=
+
+%% Local environment
+
+  defn
+  lookupL ( L , x ) = ell :: :: LookupL :: 'LkL_'
+    {{ com local environment lookup }}
+  by
+
+    ----------------------------------------------- :: Hit
+    lookupL ( lbind ( L , x , ell ) , x ) = ell
+
+    x noteq x'
+    lookupL ( L , x ) = ell
+    ----------------------------------------------- :: Skip
+    lookupL ( lbind ( L , x' , ell' ) , x ) = ell
+
+
+  defn
+  x indom L :: :: InDomL :: 'InDom_'
+    {{ com local environment domain membership }}
+  by
+
+    ----------------------------------------- :: Hit
+    x indom lbind ( L , x , ell )
+
+    x indom L
+    ----------------------------------------- :: Skip
+    x indom lbind ( L , x' , ell )
+
+
+  %% Stated positively so it can share the mutual block with InDomL.
+  defn
+  x notindom L :: :: NotInDomL :: 'NInDomL_'
+    {{ com local environment domain non-membership }}
+  by
+
+    ----------------------------------------- :: Empty
+    x notindom lnil
+
+    x noteq x'
+    x notindom L
+    ----------------------------------------- :: Skip
+    x notindom lbind ( L , x' , ell )
+
+
+%% Byte-level memory
+
+  defn
+  memLookup ( mem , delta ) = v :: :: MemLookup :: 'MemLk_'
+    {{ com byte-level memory lookup }}
+  by
+
+    ------------------------------------------------------- :: Hit
+    memLookup ( membind ( mem , delta , v ) , delta ) = v
+
+    delta noteq delta'
+    memLookup ( mem , delta ) = v
+    ------------------------------------------------------- :: Skip
+    memLookup ( membind ( mem , delta' , v' ) , delta ) = v
+
+
+  defn
+  delta indom mem :: :: InDomMem :: 'InDomMem_'
+    {{ com byte offset domain membership }}
+  by
+
+    ------------------------------------------------------- :: Hit
+    delta indom membind ( mem , delta , v )
+
+    delta noteq delta'
+    delta indom mem
+    ------------------------------------------------------- :: Skip
+    delta indom membind ( mem , delta' , v' )
+
+
+  defn
+  memUpdate ( mem , delta , v ) = mem' :: :: MemUpdate :: 'MemUpd_'
+    {{ com byte-level memory update }}
+  by
+
+    ------------------------------------------------------- :: Hit
+    memUpdate ( membind ( mem , delta , v' ) , delta , v ) = membind ( mem , delta , v )
+
+    delta noteq delta'
+    memUpdate ( mem , delta , v ) = mem'
+    ------------------------------------------------------- :: Skip
+    memUpdate ( membind ( mem , delta' , v'' ) , delta , v ) = membind ( mem' , delta' , v'' )
+
+    %% Allocation-only: store requires delta indom mem.
+    ------------------------------------------------------- :: Fresh
+    memUpdate ( memnil , delta , v ) = membind ( memnil , delta , v )
+
+
+%% Block-level memory
+
+  defn
+  cellLookup ( M , b ) = cell :: :: CellLookup :: 'CellLk_'
+    {{ com block-level lookup }}
+  by
+
+    ----------------------------------------------------------- :: Hit
+    cellLookup ( mbind ( M , b , cell ) , b ) = cell
+
+    b noteq b'
+    cellLookup ( M , b ) = cell
+    ------------------------------------------------------- :: Skip
+    cellLookup ( mbind ( M , b' , cell' ) , b ) = cell
+
+
+  defn
+  cellUpdate ( M , b , cell ) = M' :: :: CellUpdate :: 'CellUpd_'
+    {{ com block-level memory update }}
+  by
+
+    ------------------------------------------------------- :: Hit
+    cellUpdate ( mbind ( M , b , cell' ) , b , cell ) = mbind ( M , b , cell )
+
+    b noteq b'
+    cellUpdate ( M , b , cell ) = M'
+    ------------------------------------------------------- :: Skip
+    cellUpdate ( mbind ( M , b' , cell'' ) , b , cell ) = mbind ( M' , b' , cell'' )
+
+
+  defn
+  b notindom M :: :: NotInDomM :: 'NInDomM_'
+    {{ com block identifier freshness }}
+  by
+
+    ------------------ :: Empty
+    b notindom mnil
+
+    b noteq b'
+    b notindom M
+    ----------------------------------- :: Skip
+    b notindom mbind ( M , b' , cell )
+
+
+%% Attribute set membership
+
+  defn
+  attr isin attrset :: :: AttrIn :: 'AttrIn_'
+    {{ com attribute membership }}
+  by
+
+    ----------------------------------------------------------- :: Hit
+    attr isin attrcons ( attr , attrset )
+
+    attr noteq attr'
+    attr isin attrset
+    ----------------------------------------------------------- :: Skip
+    attr isin attrcons ( attr' , attrset )
+
+
+  %% Stated positively, as for NotInDomL.
+  defn
+  attr attrNotIn attrset :: :: AttrNotIn :: 'AttrNotIn_'
+    {{ com attribute non-membership }}
+  by
+
+    ----------------------------------------------------------- :: Empty
+    attr attrNotIn attrsnil
+
+    attr noteq attr'
+    attr attrNotIn attrset
+    ----------------------------------------------------------- :: Skip
+    attr attrNotIn attrcons ( attr' , attrset )
+
+
+%% Load and store.  Both stuck on freed blocks, store also refuses
+%% Parameter and a locked for immutable cell.
+%% Data undef is stuck, pointer/allocatable descriptor undef is status.
+
+  defn
+  TypeOK ( v , tau ) :: :: TypeOK :: 'TyOK_'
+    {{ com value inhabits cell type }}
+  by
+
+    ------------------------------------------------------- :: Undef
+    TypeOK ( undef , tau )
+
+    ------------------------------------------------------- :: Int
+    TypeOK ( int ( z ) , int )
+
+    ------------------------------------------------------- :: IntArr
+    TypeOK ( int ( z ) , arr ( int ) )
+
+    ------------------------------------------------------- :: Real
+    TypeOK ( real ( r ) , real )
+
+    ------------------------------------------------------- :: RealArr
+    TypeOK ( real ( r ) , arr ( real ) )
+
+    ------------------------------------------------------- :: Logical
+    TypeOK ( logical ( bv ) , logical )
+
+    ------------------------------------------------------- :: LogicalArr
+    TypeOK ( logical ( bv ) , arr ( logical ) )
+
+    ------------------------------------------------------- :: Char
+    TypeOK ( char ( cc ) , char [ n ] )
+
+    ------------------------------------------------------- :: CharArr
+    TypeOK ( char ( cc ) , arr ( char [ n ] ) )
+
+    ------------------------------------------------------- :: RefPtr
+    TypeOK ( ref ( b , delta ) , ptr [ B ] )
+
+    ------------------------------------------------------- :: NullPtr
+    TypeOK ( null , ptr [ B ] )
+
+    ------------------------------------------------------- :: RefAlloc
+    TypeOK ( ref ( b , delta ) , alloc ( B ) )
+
+    ------------------------------------------------------- :: NullAlloc
+    TypeOK ( null , alloc ( B ) )
+
+
+  defn
+  load ( M , ell ) = v :: :: Load :: 'Load_'
+    {{ com memory load }}
+  by
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    kind noteq freed
+    memLookup ( mem , delta ) = v
+    v noteq undef
+    ------------------------------------------------------- :: Data
+    load ( M , loc ( b , delta ) ) = v
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    kind noteq freed
+    Pointer isin attrset
+    memLookup ( mem , delta ) = undef
+    ------------------------------------------------------- :: PtrUndef
+    load ( M , loc ( b , delta ) ) = undef
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    kind noteq freed
+    Allocatable isin attrset
+    memLookup ( mem , delta ) = undef
+    ------------------------------------------------------- :: AllocUndef
+    load ( M , loc ( b , delta ) ) = undef
+
+
+  defn
+  store ( M , ell , v ) = M' :: :: Store :: 'Store_'
+    {{ com memory store }}
+  by
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    kind noteq freed
+    Parameter attrNotIn attrset
+    mut = true
+    TypeOK ( v , tau )
+    delta indom mem
+    memUpdate ( mem , delta , v ) = mem'
+    cellUpdate ( M , b , mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem' ) ) = M'
+    ------------------------------------------------------- :: Store
+    store ( M , loc ( b , delta ) , v ) = M'
+
+
+%% Metadata projections
+
+  defn
+  lookupMeta ( M , b ) = meta :: :: LookupMeta :: 'LkMeta_'
+    {{ com metadata extraction }}
+  by
+
+    cellLookup ( M , b ) = mkCell ( meta , mem )
+    ------------------------------------------------ :: Lookup
+    lookupMeta ( M , b ) = meta
+
+
+  defn
+  lookupAttrs ( M , b ) = attrset :: :: LookupAttrs :: 'LkAttrs_'
+    {{ com attribute set extraction }}
+  by
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    ------------------------------------------------ :: Lookup
+    lookupAttrs ( M , b ) = attrset
+
+
+  defn
+  lookupRank ( M , b ) = n :: :: LookupRank :: 'LkRank_'
+    {{ com rank extraction }}
+  by
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    ------------------------------------------------ :: Lookup
+    lookupRank ( M , b ) = n
+
+
+  defn
+  lookupKind ( M , b ) = kind :: :: LookupKind :: 'LkKind_'
+    {{ com kind extraction }}
+  by
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    ------------------------------------------------ :: Lookup
+    lookupKind ( M , b ) = kind
+
+
+  defn
+  lookupTau ( M , b ) = tau :: :: LookupTau :: 'LkTau_'
+    {{ com type extraction }}
+  by
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    ------------------------------------------------ :: Lookup
+    lookupTau ( M , b ) = tau
+
+
+%% Descriptor resolution.  Stuck when a pointer or allocatable holds
+%% null or undef
+
+  defn
+  resolveLoc ( M , ell ) = ell' :: :: ResolveLoc :: 'Res_'
+    {{ com descriptor resolution }}
+  by
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    Pointer attrNotIn attrset
+    Allocatable attrNotIn attrset
+    ------------------------------------------------------- :: Direct
+    resolveLoc ( M , loc ( b , delta ) ) = loc ( b , delta )
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    Pointer isin attrset
+    memLookup ( mem , delta ) = ref ( b' , delta' )
+    ------------------------------------------------------- :: Pointer
+    resolveLoc ( M , loc ( b , delta ) ) = loc ( b' , delta' )
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    Allocatable isin attrset
+    memLookup ( mem , delta ) = ref ( b' , delta' )
+    ------------------------------------------------------- :: Allocatable
+    resolveLoc ( M , loc ( b , delta ) ) = loc ( b' , delta' )
+
+
+%% Pointer association value 
+
+  defn
+  assocval ( M , ell ) = v :: :: Assocval :: 'Assoc_'
+    {{ com association value }}
+  by
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    Target isin attrset
+    Allocatable attrNotIn attrset
+    Pointer attrNotIn attrset
+    ------------------------------------------------ :: Target
+    assocval ( M , loc ( b , delta ) ) = ref ( b , delta )
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    Pointer isin attrset
+    memLookup ( mem , delta ) = ref ( b' , delta' )
+    ------------------------------------------------ :: PtrRef
+    assocval ( M , loc ( b , delta ) ) = ref ( b' , delta' )
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    Pointer isin attrset
+    memLookup ( mem , delta ) = null
+    ------------------------------------------------ :: PtrNull
+    assocval ( M , loc ( b , delta ) ) = null
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    Pointer isin attrset
+    memLookup ( mem , delta ) = undef
+    ------------------------------------------------ :: PtrUndef
+    assocval ( M , loc ( b , delta ) ) = undef
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    Allocatable isin attrset
+    Target isin attrset
+    memLookup ( mem , delta ) = ref ( b' , delta' )
+    ------------------------------------------------ :: AllocTarget
+    assocval ( M , loc ( b , delta ) ) = ref ( b' , delta' )
+
+
+%% Deallocation
+
+  defn
+  dealloc ( M , b ) = M' :: :: Dealloc :: 'Dealloc_'
+    {{ com mark block as freed }}
+  by
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    kind noteq freed
+    cellUpdate ( M , b , mkCell ( mkMeta ( freed , attrset , bpl , tau , n , mut ) , mem ) ) = M'
+    ------------------------------------------------------- :: Dealloc
+    dealloc ( M , b ) = M'
+
+
+%%  auxilaries
+
+  defn
+  elemTy ( tau ) = B :: :: ElemTy :: 'ElemTy_'
+    {{ com element type }}
+  by
+
+    ------------------------- :: Base
+    elemTy ( B ) = B
+
+    ------------------------- :: Arr
+    elemTy ( arr ( B ) ) = B
+
+    ------------------------- :: Ptr
+    elemTy ( ptr [ B ] ) = B
+
+    ------------------------- :: Alloc
+    elemTy ( alloc ( B ) ) = B
+
+
+  defn
+  bplRank ( bpl ) = n :: :: BplRank :: 'BplRk_'
+    {{ com length of a bounds list }}
+  by
+
+    iszero ( n )
+    ------------------------- :: Nil
+    bplRank ( bplnil ) = n
+
+    bplRank ( bpl ) = n'
+    n = succn ( n' )
+    ------------------------- :: Cons
+    bplRank ( bplcons ( bp , bpl ) ) = n
+
+
+  defn
+  undefSlots ( n ) = mem :: :: UndefSlots :: 'USlots_'
+    {{ com n uninitialised slots at offsets 0..n-1 }}
+  by
+
+    iszero ( n )
+    ------------------------- :: Nil
+    undefSlots ( n ) = memnil
+
+    n = succn ( n' )
+    undefSlots ( n' ) = mem
+    ------------------------- :: Cons
+    undefSlots ( n ) = membind ( mem , n' , undef )
+
+
+  defn
+  allocScalar ( M , kind , attrset , tau , mut ) = ( M' , b ) :: :: AllocScalar :: 'AlSclr_'
+    {{ com fresh scalar cell and set mutability true }}
+  by
+
+    b = freshBlock ( M )
+    delta = 0
+    iszero ( n )
+    ------------------------------------------------------- :: Fresh
+    allocScalar ( M , kind , attrset , tau , mut ) = ( mbind ( M , b , mkCell ( mkMeta ( kind , attrset , bplnil , tau , n , true ) , membind ( memnil , delta , undef ) ) ) , b )
+
+
+  defn
+  alloc ( M , kind , bpl , B ) = ( M' , b ) :: :: Alloc :: 'Alloc_'
+    {{ com fresh array cell, empty attrs }}
+  by
+
+    b = freshBlock ( M )
+    bplRank ( bpl ) = n
+    bplSize ( bpl ) = n'
+    undefSlots ( n' ) = mem
+    ------------------------------------------------------- :: Fresh
+    alloc ( M , kind , bpl , B ) = ( mbind ( M , b , mkCell ( mkMeta ( kind , attrsnil , bpl , arr ( B ) , n , true ) , mem ) ) , b )
+
+
+  defn
+  setMut ( M , b , mut' ) = M' :: :: SetMut :: 'SetMut_'
+    {{ com overwrite mutability }}
+  by
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    cellUpdate ( M , b , mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut' ) , mem ) ) = M'
+    ------------------------------------------------------- :: Set
+    setMut ( M , b , mut' ) = M'
+
+
+  defn
+  setAttrs ( M , b , attrset' ) = M' :: :: SetAttrs :: 'SetAttrs_'
+    {{ com overwrite attribute set }}
+  by
+
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    cellUpdate ( M , b , mkCell ( mkMeta ( kind , attrset' , bpl , tau , n , mut ) , mem ) ) = M'
+    ------------------------------------------------------- :: Set
+    setAttrs ( M , b , attrset' ) = M'
+
+
+  defn
+  restrictTarget ( attrset ) = attrset' :: :: RestrictTgt :: 'RstTgt_'
+  by
+
+    Target isin attrset
+    ------------------------------------------------------- :: Keep
+    restrictTarget ( attrset ) = attrcons ( Target , attrsnil )
+
+    Target attrNotIn attrset
+    ------------------------------------------------------- :: Drop
+    restrictTarget ( attrset ) = attrsnil
+
+
+  defn
+  lock ( M , b ) = M' :: :: Lock :: 'Lock_'
+    {{ com lock, mutability false }}
+  by
+
+    mut = false
+    setMut ( M , b , mut ) = M'
+    ------------------------------------------------------- :: Lock
+    lock ( M , b ) = M'
+
+
+  defn
+  unlock ( M , b ) = M' :: :: Unlock :: 'Unlock_'
+    {{ com unlock, mutability true }}
+  by
+
+    mut = true
+    setMut ( M , b , mut ) = M'
+    ------------------------------------------------------- :: Unlock
+    unlock ( M , b ) = M'
+
+
+  defn
+  b notinS S :: :: NotInS :: 'NInS_'
+    {{ com block not recorded in the lock map }}
+  by
+
+    ------------------ :: Empty
+    b notinS snil
+
+    b noteq b'
+    b notinS S
+    ----------------------------------- :: Skip
+    b notinS sbind ( S , b' , mut )
+
+
+  defn
+  lookupS ( S , b ) = mut :: :: LookupS :: 'LkS_'
+    {{ com prior mutability given in S }}
+  by
+
+    ------------------------------------------------------- :: Hit
+    lookupS ( sbind ( S , b , mut ) , b ) = mut
+
+    b noteq b'
+    lookupS ( S , b ) = mut
+    ------------------------------------------------------- :: Skip
+    lookupS ( sbind ( S , b' , mut' ) , b ) = mut
+
+
+  defn
+  lockIn ( S , M , b ) = ( S' , M' ) :: :: LockIn :: 'LockIn_'
+  by
+
+    b notinS S
+    cellLookup ( M , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem )
+    lock ( M , b ) = M1
+    ------------------------------------------------------- :: Fresh
+    lockIn ( S , M , b ) = ( sbind ( S , b , mut ) , M1 )
+
+    lookupS ( S , b ) = mut
+    lock ( M , b ) = M1
+    ------------------------------------------------------- :: Repeat
+    lockIn ( S , M , b ) = ( S , M1 )
+
+
+  defn
+  unlockAll ( S , M ) = M' :: :: UnlockAll :: 'UnlAll_'
+    {{ com unlock each recorded mutability}}
+  by
+
+    ------------------------------------------------------- :: Empty
+    unlockAll ( snil , M ) = M
+
+    setMut ( M , b , mut ) = M1
+    unlockAll ( S , M1 ) = M'
+    ------------------------------------------------------- :: Cons
+    unlockAll ( sbind ( S , b , mut ) , M ) = M'
+
+
+  defn
+  copyIn ( param ) :: :: CopyInP :: 'CopyIn_'
+    {{ com plain scalar in }}
+  by
+
+    Pointer attrNotIn attrset
+    Allocatable attrNotIn attrset
+    ------------------------------------------------------- :: ScalarIn
+    copyIn ( mkParam ( in , tau , attrset , shNone , x ) )
+
+
+  defn
+  notCopyIn ( param ) :: :: NotCopyInP :: 'NCopyIn_'
+    {{ com every dummy that is not copy-in }}
+  by
+
+    ------------------------------------------------------- :: Out
+    notCopyIn ( mkParam ( out , tau , attrset , osh , x ) )
+
+    ------------------------------------------------------- :: InOut
+    notCopyIn ( mkParam ( inout , tau , attrset , osh , x ) )
+
+    ------------------------------------------------------- :: InDeferred
+    notCopyIn ( mkParam ( in , tau , attrset , shDeferred ( n ) , x ) )
+
+    ------------------------------------------------------- :: InExplicit
+    notCopyIn ( mkParam ( in , tau , attrset , shExplicit ( bexprlist ) , x ) )
+
+    Pointer isin attrset
+    ------------------------------------------------------- :: InPtr
+    notCopyIn ( mkParam ( in , tau , attrset , osh , x ) )
+
+    Allocatable isin attrset
+    ------------------------------------------------------- :: InAlloc
+    notCopyIn ( mkParam ( in , tau , attrset , osh , x ) )
+
+
+  defn
+  matchRank ( osh , M , ell , e ) :: :: MatchRank :: 'MtRk_'
+    {{ com dummy rank vs actual form }}
+  by
+
+    ------------------------------------------------------- :: NonNameVal
+    matchRank ( shNone , M , ell , v )
+
+    ------------------------------------------------------- :: NonNameUn
+    matchRank ( shNone , M , ell , op1 e )
+
+    ------------------------------------------------------- :: NonNameBin
+    matchRank ( shNone , M , ell , e1 op2 e2 )
+
+    ------------------------------------------------------- :: NonNameAcc
+    matchRank ( shNone , M , ell , x ( elist ) )
+
+    lookupRank ( M , b ) = n
+    iszero ( n )
+    ------------------------------------------------------- :: NameScalar
+    matchRank ( shNone , M , loc ( b , delta ) , x )
+
+    lookupRank ( M , b ) = n
+    delta = 0
+    ------------------------------------------------------- :: DeferredName
+    matchRank ( shDeferred ( n ) , M , loc ( b , delta ) , x )
+
+
+  defn
+  attrRequired ( attr , attrset , attrset' ) :: :: AttrReq :: 'AttrReq_'
+    {{ com if dummy has attr then actual has attr }}
+  by
+
+    attr attrNotIn attrset
+    ------------------------------------------------------- :: NotReq
+    attrRequired ( attr , attrset , attrset' )
+
+    attr isin attrset
+    attr isin attrset'
+    ------------------------------------------------------- :: Req
+    attrRequired ( attr , attrset , attrset' )
+
+
+  defn
+  dummyAttrsOK ( param , M , ell ) :: :: DummyAttrs :: 'DumAt_'
+    {{ com dummy ptr/alloc attributes are a subset of the actual's }}
+  by
+
+    lookupAttrs ( M , b ) = attrset'
+    attrRequired ( Pointer , attrset , attrset' )
+    attrRequired ( Allocatable , attrset , attrset' )
+    ------------------------------------------------------- :: OK
+    dummyAttrsOK ( mkParam ( m , tau , attrset , osh , x ) , M , loc ( b , delta ) )
+
+
+  defn
+  assocLoc ( param , M , ell ) = ell' :: :: AssocLoc :: 'AsLoc_'
+    {{ com associated location: descriptor if ptr/alloc dummy, else resolve }}
+  by
+
+    Pointer isin attrset
+    ------------------------------------------------------- :: Ptr
+    assocLoc ( mkParam ( m , tau , attrset , osh , x ) , M , ell ) = ell
+
+    Allocatable isin attrset
+    ------------------------------------------------------- :: Alloc
+    assocLoc ( mkParam ( m , tau , attrset , osh , x ) , M , ell ) = ell
+
+    Pointer attrNotIn attrset
+    Allocatable attrNotIn attrset
+    resolveLoc ( M , ell ) = ell'
+    ------------------------------------------------------- :: Ordinary
+    assocLoc ( mkParam ( m , tau , attrset , osh , x ) , M , ell ) = ell'
+
+
+  defn
+  notName ( e ) :: :: NotName :: 'NName_'
+    {{ com expression is not a whole name }}
+  by
+
+    ------------------------------------------------------- :: Val
+    notName ( v )
+
+    ------------------------------------------------------- :: Un
+    notName ( op1 e )
+
+    ------------------------------------------------------- :: Bin
+    notName ( e1 op2 e2 )
+
+    ------------------------------------------------------- :: Acc
+    notName ( x ( elist ) )
+
+
+  defn
+  undefVals ( n ) = vlist :: :: UndefVals :: 'UVals_'
+    {{ com n copies of undef }}
+  by
+
+    iszero ( n )
+    ------------------------------------------------------- :: Nil
+    undefVals ( n ) = vnil
+
+    n = succn ( n' )
+    undefVals ( n' ) = vlist
+    ------------------------------------------------------- :: Cons
+    undefVals ( n ) = vcons ( undef , vlist )
+
+
+  defn
+  vlistLen ( vlist ) = n :: :: VlistLen :: 'VlLen_'
+    {{ com length of a value list }}
+  by
+
+    iszero ( n )
+    ------------------------------------------------------- :: Nil
+    vlistLen ( vnil ) = n
+
+    vlistLen ( vlist ) = n'
+    n = succn ( n' )
+    ------------------------------------------------------- :: Cons
+    vlistLen ( vcons ( v , vlist ) ) = n
+
+
+  defn
+  vlistToTrace ( vlist ) = o :: :: VlistTrace :: 'VlTr_'
+    {{ com values as an output trace }}
+  by
+
+    ------------------------------------------------------- :: Nil
+    vlistToTrace ( vnil ) = onil
+
+    vlistToTrace ( vlist ) = o
+    ------------------------------------------------------- :: Cons
+    vlistToTrace ( vcons ( v , vlist ) ) = ocons ( v , o )
+
+
+  defn
+  Arraystore ( M , b , delta , vlist ) = M' :: :: Arraystore :: 'ArrSt_'
+    {{ com consecutive stores }}
+  by
+
+    ------------------------------------------------------- :: Nil
+    Arraystore ( M , b , delta , vnil ) = M
+
+    store ( M , loc ( b , delta ) , v ) = M1
+    delta' = succd ( delta )
+    Arraystore ( M1 , b , delta' , vlist ) = M'
+    ------------------------------------------------------- :: Cons
+    Arraystore ( M , b , delta , vcons ( v , vlist ) ) = M'
+
+
+  defn
+  loadRange ( M , b , delta , n ) = vlist :: :: LoadRange :: 'LdRg_'
+    {{ com n consecutive loads }}
+  by
+
+    iszero ( n )
+    ------------------------------------------------------- :: Nil
+    loadRange ( M , b , delta , n ) = vnil
+
+    n = succn ( n' )
+    load ( M , loc ( b , delta ) ) = v
+    delta' = succd ( delta )
+    loadRange ( M , b , delta' , n' ) = vlist
+    ------------------------------------------------------- :: Cons
+    loadRange ( M , b , delta , n ) = vcons ( v , vlist )
+
+
+  defn
+  arrayLoad ( M , ell ) = vlist :: :: ArrayLoad :: 'ArrLd_'
+    {{ com whole-array load from offset 0, rank >= 1 }}
+  by
+
+    delta = 0
+    lookupRank ( M , b ) = n
+    rankpos ( n )
+    lookupMeta ( M , b ) = mkMeta ( kind , attrset , bpl , tau , n , mut )
+    bplSize ( bpl ) = n'
+    loadRange ( M , b , delta , n' ) = vlist
+    ------------------------------------------------------- :: Load
+    arrayLoad ( M , loc ( b , delta ) ) = vlist
+
+
+  defn
+  copyOut ( M , ell , ell' ) = M' :: :: CopyOut :: 'CpOut_'
+    {{ com whole-object copy onto a destination }}
+  by
+
+    lookupRank ( M , b ) = n
+    iszero ( n )
+    lookupRank ( M , b' ) = n'
+    iszero ( n' )
+    load ( M , loc ( b , delta ) ) = v
+    store ( M , loc ( b' , delta' ) , v ) = M'
+    ------------------------------------------------------- :: Scalar
+    copyOut ( M , loc ( b , delta ) , loc ( b' , delta' ) ) = M'
+
+    lookupRank ( M , b ) = n
+    rankpos ( n )
+    lookupRank ( M , b' ) = n
+    lookupMeta ( M , b ) = mkMeta ( kind , attrset , bpl , tau , n , mut )
+    lookupMeta ( M , b' ) = mkMeta ( kind' , attrset' , bpl' , tau' , n , mut' )
+    bplSize ( bpl ) = n1
+    bplSize ( bpl' ) = n1
+    delta = 0
+    delta' = 0
+    arrayLoad ( M , loc ( b , delta ) ) = vlist
+    Arraystore ( M , b' , delta' , vlist ) = M'
+    ------------------------------------------------------- :: Array
+    copyOut ( M , loc ( b , delta ) , loc ( b' , delta' ) ) = M'
+
+
+  defn
+  aliasable ( param ) :: :: Aliasing :: 'Alias_'
+    {{ com dummy exempt from disjointness }}
+  by
+
+    Pointer isin attrset
+    ------------------------------------------------------- :: Ptr
+    aliasable ( mkParam ( m , tau , attrset , osh , x ) )
+
+    Target isin attrset
+    ------------------------------------------------------- :: TargetOut
+    aliasable ( mkParam ( out , tau , attrset , osh , x ) )
+
+    Target isin attrset
+    ------------------------------------------------------- :: TargetInOut
+    aliasable ( mkParam ( inout , tau , attrset , osh , x ) )
+
+
+  defn
+  notAliasable ( param ) :: :: NotAliasing :: 'NAlias_'
+    {{ com dummy subject to disjointness }}
+  by
+
+    Pointer attrNotIn attrset
+    Target attrNotIn attrset
+    ------------------------------------------------------- :: Plain
+    notAliasable ( mkParam ( m , tau , attrset , osh , x ) )
+
+    Pointer attrNotIn attrset
+    Target isin attrset
+    ------------------------------------------------------- :: TargetIn
+    notAliasable ( mkParam ( in , tau , attrset , osh , x ) )
+
+
+  defn
+  disjoint ( e1 , e2 , ell , ell' ) :: :: Disjoint :: 'DisjE_'
+    {{ com two actuals do not overlap }}
+  by
+
+    ell noteq ell'
+    x noteq x'
+    ------------------------------------------------------- :: TwoNames
+    disjoint ( x , x' , ell , ell' )
+
+    ell noteq ell'
+    x noteq x'
+    ------------------------------------------------------- :: NameAcc
+    disjoint ( x , x' ( elist ) , ell , ell' )
+
+    ell noteq ell'
+    ------------------------------------------------------- :: TwoAcc
+    disjoint ( x ( elist ) , x' ( elist' ) , ell , ell' )
+
+    ell noteq ell'
+    x noteq x'
+    ------------------------------------------------------- :: AccName
+    disjoint ( x ( elist ) , x' , ell , ell' )
+
+    ------------------------------------------------------- :: NonLvL
+    disjoint ( v , e2 , ell , ell' )
+
+    ------------------------------------------------------- :: NonLvUn
+    disjoint ( op1 e , e2 , ell , ell' )
+
+    ------------------------------------------------------- :: NonLvBin
+    disjoint ( e1 op2 e2' , e2 , ell , ell' )
+
+    ------------------------------------------------------- :: NonLvRVal
+    disjoint ( e1 , v , ell , ell' )
+
+    ------------------------------------------------------- :: NonLvRUn
+    disjoint ( e1 , op1 e , ell , ell' )
+
+    ------------------------------------------------------- :: NonLvRBin
+    disjoint ( e1 , e2 op2 e2' , ell , ell' )
+
+
+  defn
+  oneWritten ( param , param' ) :: :: OneWritten :: 'OneW_'
+    {{ com at least one dummy may be defined }}
+  by
+
+    ------------------------------------------------------- :: OutL
+    oneWritten ( mkParam ( out , tau , attrset , osh , x ) , param' )
+
+    ------------------------------------------------------- :: InOutL
+    oneWritten ( mkParam ( inout , tau , attrset , osh , x ) , param' )
+
+    ------------------------------------------------------- :: OutR
+    oneWritten ( param , mkParam ( out , tau , attrset , osh , x ) )
+
+    ------------------------------------------------------- :: InOutR
+    oneWritten ( param , mkParam ( inout , tau , attrset , osh , x ) )
+
+
+  defn
+  disjointAgainst ( param , e , oell , paramlist , elist , oellist ) :: :: DisjAgainst :: 'DisjAg_'
+    {{ com head actual vs the remaining actuals }}
+  by
+
+    ------------------------------------------------------- :: Nil
+    disjointAgainst ( param , e , oell , plnil , enil , oellnil )
+
+    disjointAgainst ( param , e , oellNone , paramlist , elist , oellist )
+    ------------------------------------------------------- :: SkipNoneHead
+    disjointAgainst ( param , e , oellNone , plcons ( param' , paramlist ) , econs ( e' , elist ) , oellcons ( oell , oellist ) )
+
+    disjointAgainst ( param , e , oellSome ( ell ) , paramlist , elist , oellist )
+    ------------------------------------------------------- :: SkipNoneTail
+    disjointAgainst ( param , e , oellSome ( ell ) , plcons ( param' , paramlist ) , econs ( e' , elist ) , oellcons ( oellNone , oellist ) )
+
+    disjointAgainst ( mkParam ( in , tau , attrset , osh , x ) , e , oellSome ( ell ) , paramlist , elist , oellist )
+    ------------------------------------------------------- :: SkipTwoIn
+    disjointAgainst ( mkParam ( in , tau , attrset , osh , x ) , e , oellSome ( ell ) , plcons ( mkParam ( in , tau' , attrset' , osh' , x' ) , paramlist ) , econs ( e' , elist ) , oellcons ( oellSome ( ell' ) , oellist ) )
+
+    notAliasable ( param )
+    notAliasable ( param' )
+    oneWritten ( param , param' )
+    disjoint ( e , e' , ell , ell' )
+    disjointAgainst ( param , e , oellSome ( ell ) , paramlist , elist , oellist )
+    ------------------------------------------------------- :: Check
+    disjointAgainst ( param , e , oellSome ( ell ) , plcons ( param' , paramlist ) , econs ( e' , elist ) , oellcons ( oellSome ( ell' ) , oellist ) )
+
+    aliasable ( param )
+    disjointAgainst ( param , e , oellSome ( ell ) , paramlist , elist , oellist )
+    ------------------------------------------------------- :: SkipAliasL
+    disjointAgainst ( param , e , oellSome ( ell ) , plcons ( param' , paramlist ) , econs ( e' , elist ) , oellcons ( oellSome ( ell' ) , oellist ) )
+
+    aliasable ( param' )
+    disjointAgainst ( param , e , oellSome ( ell ) , paramlist , elist , oellist )
+    ------------------------------------------------------- :: SkipAliasR
+    disjointAgainst ( param , e , oellSome ( ell ) , plcons ( param' , paramlist ) , econs ( e' , elist ) , oellcons ( oellSome ( ell' ) , oellist ) )
+
+
+  defn
+  disjointArgs ( paramlist , elist , oellist ) :: :: DisjointArgs :: 'DisjArgs_'
+    {{ com step 2 of bindParams }}
+  by
+
+    ------------------------------------------------------- :: Nil
+    disjointArgs ( plnil , enil , oellnil )
+
+    disjointAgainst ( param , e , oell , paramlist , elist , oellist )
+    disjointArgs ( paramlist , elist , oellist )
+    ------------------------------------------------------- :: Cons
+    disjointArgs ( plcons ( param , paramlist ) , econs ( e , elist ) , oellcons ( oell , oellist ) )
+
+
+%% Procedure lookup
+
+  defn
+  lookupFun ( G , f ) = ( tau , fbody ) :: :: LookupFun :: 'LkFun_'
+    {{ com function lookup in G }}
+  by
+
+    ------------------------------------------------------- :: Hit
+    lookupFun ( gfun ( G , f , tau , fbody ) , f ) = ( tau , fbody )
+
+    f noteq f'
+    lookupFun ( G , f ) = ( tau , fbody )
+    ------------------------------------------------------- :: SkipFun
+    lookupFun ( gfun ( G , f' , tau' , fbody' ) , f ) = ( tau , fbody )
+
+    lookupFun ( G , f ) = ( tau , fbody )
+    ------------------------------------------------------- :: SkipSub
+    lookupFun ( gsub ( G , p , fbody' ) , f ) = ( tau , fbody )
+
+
+  defn
+  lookupSub ( G , p ) = fbody :: :: LookupSub :: 'LkSub_'
+    {{ com subroutine lookup in G }}
+  by
+
+    ------------------------------------------------------- :: Hit
+    lookupSub ( gsub ( G , p , fbody ) , p ) = fbody
+
+    p noteq p'
+    lookupSub ( G , p ) = fbody
+    ------------------------------------------------------- :: SkipSub
+    lookupSub ( gsub ( G , p' , fbody' ) , p ) = fbody
+
+    lookupSub ( G , p ) = fbody
+    ------------------------------------------------------- :: SkipFun
+    lookupSub ( gfun ( G , f , tau , fbody' ) , p ) = fbody
+
+
+  %%  Build the procedure environment 
+  defn
+  buildProcs ( defnlist ) = G :: :: BuildProcs :: 'BldP_'
+    {{ com procedure environment construction }}
+  by
+
+    ------------------------------------------------------- :: Nil
+    buildProcs ( dfnil ) = gnil
+
+    buildProcs ( defnlist ) = G
+    ------------------------------------------------------- :: Fun
+    buildProcs ( dfcons ( funDef ( f , xlist , tau , fbody ) , defnlist ) ) = gfun ( G , f , tau , fbody )
+
+    buildProcs ( defnlist ) = G
+    ------------------------------------------------------- :: Sub
+    buildProcs ( dfcons ( subDef ( p , xlist , fbody ) , defnlist ) ) = gsub ( G , p , fbody )
+
+
+%% Environment union (callee environment = params then locals)
+
+  defn
+  envUnion ( L , L' ) = L'' :: :: EnvUnion :: 'EnvUn_'
+    {{ com environment union }}
+  by
+
+    ------------------------------------------------------- :: Empty
+    envUnion ( lnil , L ) = L
+
+    envUnion ( L , L' ) = L''
+    ------------------------------------------------------- :: Cons
+    envUnion ( lbind ( L , x , ell ) , L' ) = lbind ( L'' , x , ell )
+
+
+  defn
+  envMinus ( L , L1 ) = L' :: :: EnvMinus :: 'EnvMin_'
+    {{ com L' \\ L1: locals added after bindParams }}
+  by
+
+    ------------------------------------------------------- :: Empty
+    envMinus ( lnil , L1 ) = lnil
+
+    x indom L1
+    envMinus ( L , L1 ) = L'
+    ------------------------------------------------------- :: Skip
+    envMinus ( lbind ( L , x , ell ) , L1 ) = L'
+
+    x notindom L1
+    envMinus ( L , L1 ) = L'
+    ------------------------------------------------------- :: Keep
+    envMinus ( lbind ( L , x , ell ) , L1 ) = lbind ( L' , x , ell )
+
+
+%%  Allocatable descriptors are followed,  Pointer descriptors are not
+
+  defn
+  freeOne ( M , b ) = M' :: :: FreeOne :: 'FreeOne_'
+    {{ com free one variable block }}
+  by
+
+    lookupAttrs ( M , b ) = attrset
+    Allocatable attrNotIn attrset
+    dealloc ( M , b ) = M'
+    ------------------------------------------------ :: Plain
+    freeOne ( M , b ) = M'
+
+    lookupAttrs ( M , b ) = attrset
+    Allocatable isin attrset
+    delta = 0
+    load ( M , loc ( b , delta ) ) = ref ( b' , delta' )
+    dealloc ( M , b' ) = M1
+    dealloc ( M1 , b ) = M'
+    ------------------------------------------------ :: AllocRef
+    freeOne ( M , b ) = M'
+
+    lookupAttrs ( M , b ) = attrset
+    Allocatable isin attrset
+    delta = 0
+    load ( M , loc ( b , delta ) ) = null
+    dealloc ( M , b ) = M'
+    ------------------------------------------------ :: AllocNull
+    freeOne ( M , b ) = M'
+
+
+  defn
+  freeLocals ( L , M ) = M' :: :: FreeLocals :: 'FreeLoc_'
+    {{ com free callee-owned cells }}
+  by
+
+    ------------------------------------------------ :: Empty
+    freeLocals ( lnil , M ) = M
+
+    freeOne ( M , b ) = M1
+    freeLocals ( L , M1 ) = M'
+    ------------------------------------------------ :: Cons
+    freeLocals ( lbind ( L , x , loc ( b , delta ) ) , M ) = M'
+
+
+%% Bound expressions
+
+  defn
+  evalBounds ( bexprlist , G , L , M ) = bpl :: :: EvalBounds :: 'EvBnds_'
+    {{ com evaluate bound expressions }}
+  by
+
+    ------------------------------------------ :: Nil
+    evalBounds ( bexprnil , G , L , M ) = bplnil
+
+    e1 | G ; L ; M =>rv int ( z1 )
+    e2 | G ; L ; M =>rv int ( z2 )
+    evalBounds ( bexprlist , G , L , M ) = bpl
+    ------------------------------------------ :: Cons
+    evalBounds ( bexprcons ( bpairexpr ( e1 , e2 ) , bexprlist ) , G , L , M ) = bplcons ( mkBP ( z1 , z2 ) , bpl )
+
+
+%% Declaration initialisation. 
+
+  defn
+  initDecls ( decllist , G , L , M ) = ( L' , M' ) :: :: InitDecls :: 'InitD_'
+    {{ com declaration initialisation }}
+  by
+
+    ------------------------------------------------------- :: Empty
+    initDecls ( dlnil , G , L , M ) = ( L , M )
+
+    x notindom L
+    Pointer attrNotIn attrset
+    Allocatable attrNotIn attrset
+    Parameter attrNotIn attrset
+    allocScalar ( M , static , attrset , tau , true ) = ( M1 , b )
+    delta = 0
+    initDecls ( decllist , G , lbind ( L , x , loc ( b , delta ) ) , M1 ) = ( L' , M' )
+    ------------------------------------------------------- :: Scalar
+    initDecls ( dlcons ( dclvar ( tau , attrset , shNone , x ) , decllist ) , G , L , M ) = ( L' , M' )
+
+    x notindom L
+    Pointer isin attrset
+    allocScalar ( M , static , attrset , tau , true ) = ( M1 , b )
+    delta = 0
+    store ( M1 , loc ( b , delta ) , null ) = M2
+    initDecls ( decllist , G , lbind ( L , x , loc ( b , delta ) ) , M2 ) = ( L' , M' )
+    ------------------------------------------------------- :: Pointer
+    initDecls ( dlcons ( dclvar ( tau , attrset , shNone , x ) , decllist ) , G , L , M ) = ( L' , M' )
+
+    x notindom L
+    Pointer isin attrset
+    allocScalar ( M , static , attrset , tau , true ) = ( M1 , b )
+    delta = 0
+    store ( M1 , loc ( b , delta ) , null ) = M2
+    cellLookup ( M2 , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n' , mut ) , mem )
+    cellUpdate ( M2 , b , mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem ) ) = M3
+    initDecls ( decllist , G , lbind ( L , x , loc ( b , delta ) ) , M3 ) = ( L' , M' )
+    ------------------------------------------------------- :: PointerArr
+    initDecls ( dlcons ( dclvar ( tau , attrset , shDeferred ( n ) , x ) , decllist ) , G , L , M ) = ( L' , M' )
+
+    x notindom L
+    Allocatable isin attrset
+    allocScalar ( M , static , attrset , tau , true ) = ( M1 , b )
+    delta = 0
+    store ( M1 , loc ( b , delta ) , null ) = M2
+    initDecls ( decllist , G , lbind ( L , x , loc ( b , delta ) ) , M2 ) = ( L' , M' )
+    ------------------------------------------------------- :: AllocScalar
+    initDecls ( dlcons ( dclvar ( tau , attrset , shNone , x ) , decllist ) , G , L , M ) = ( L' , M' )
+
+    x notindom L
+    Allocatable isin attrset
+    allocScalar ( M , static , attrset , tau , true ) = ( M1 , b )
+    delta = 0
+    store ( M1 , loc ( b , delta ) , null ) = M2
+    cellLookup ( M2 , b ) = mkCell ( mkMeta ( kind , attrset , bpl , tau , n' , mut ) , mem )
+    cellUpdate ( M2 , b , mkCell ( mkMeta ( kind , attrset , bpl , tau , n , mut ) , mem ) ) = M3
+    initDecls ( decllist , G , lbind ( L , x , loc ( b , delta ) ) , M3 ) = ( L' , M' )
+    ------------------------------------------------------- :: AllocArray
+    initDecls ( dlcons ( dclvar ( tau , attrset , shDeferred ( n ) , x ) , decllist ) , G , L , M ) = ( L' , M' )
+
+    x notindom L
+    Pointer attrNotIn attrset
+    Allocatable attrNotIn attrset
+    evalBounds ( bexprlist , G , L , M ) = bpl
+    alloc ( M , static , bpl , B ) = ( M1 , b )
+    setAttrs ( M1 , b , attrset ) = M2
+    delta = 0
+    initDecls ( decllist , G , lbind ( L , x , loc ( b , delta ) ) , M2 ) = ( L' , M' )
+    ------------------------------------------------------- :: Array
+    initDecls ( dlcons ( dclvar ( arr ( B ) , attrset , shExplicit ( bexprlist ) , x ) , decllist ) , G , L , M ) = ( L' , M' )
+
+    x notindom L
+    Parameter attrNotIn attrset
+    allocScalar ( M , static , attrsnil , tau , true ) = ( M1 , b )
+    delta = 0
+    e | G ; L ; M1 =>rv v
+    store ( M1 , loc ( b , delta ) , v ) = M2
+    setAttrs ( M2 , b , attrset ) = M3
+    initDecls ( decllist , G , lbind ( L , x , loc ( b , delta ) ) , M3 ) = ( L' , M' )
+    ------------------------------------------------------- :: VarInit
+    initDecls ( dlcons ( dclParam ( tau , attrset , shNone , x , e ) , decllist ) , G , L , M ) = ( L' , M' )
+
+    x notindom L
+    Parameter isin attrset
+    allocScalar ( M , static , attrsnil , tau , true ) = ( M1 , b )
+    delta = 0
+    e | G ; L ; M1 =>rv v
+    store ( M1 , loc ( b , delta ) , v ) = M2
+    setAttrs ( M2 , b , attrset ) = M3
+    lock ( M3 , b ) = M4
+    initDecls ( decllist , G , lbind ( L , x , loc ( b , delta ) ) , M4 ) = ( L' , M' )
+    ------------------------------------------------------- :: VarInitParam
+    initDecls ( dlcons ( dclParam ( tau , attrset , shNone , x , e ) , decllist ) , G , L , M ) = ( L' , M' )
+
+
+%% bindParams step 1: evaluate actuals.  copyIn is an r-value, everything
+%% else is an l-value, then matchRank, dummyAttrsOK, and assocLoc.
+
+  defn
+  evalActuals ( paramlist , elist , G , L , M ) = actlist :: :: EvalActuals :: 'EvAct_'
+    {{ com step 1 of bindParams }}
+  by
+
+    ------------------------------------------------------- :: Nil
+    evalActuals ( plnil , enil , G , L , M ) = actnil
+
+    copyIn ( param )
+    lookupL ( L , x ) = ell
+    matchRank ( shNone , M , ell , x )
+    x | G ; L ; M =>rv v
+    evalActuals ( paramlist , elist , G , L , M ) = actlist
+    ------------------------------------------------------- :: CopyName
+    evalActuals ( plcons ( param , paramlist ) , econs ( x , elist ) , G , L , M ) = actcons ( actCopy ( v ) , actlist )
+
+    copyIn ( param )
+    notName ( e )
+    e | G ; L ; M =>rv v
+    evalActuals ( paramlist , elist , G , L , M ) = actlist
+    ------------------------------------------------------- :: CopyExpr
+    evalActuals ( plcons ( param , paramlist ) , econs ( e , elist ) , G , L , M ) = actcons ( actCopy ( v ) , actlist )
+
+    notCopyIn ( mkParam ( m , tau , attrset , osh , x ) )
+    lv | G ; L ; M =>lv ell
+    matchRank ( osh , M , ell , lv )
+    dummyAttrsOK ( mkParam ( m , tau , attrset , osh , x ) , M , ell )
+    assocLoc ( mkParam ( m , tau , attrset , osh , x ) , M , ell ) = ell'
+    evalActuals ( paramlist , elist , G , L , M ) = actlist
+    ------------------------------------------------------- :: Alias
+    evalActuals ( plcons ( mkParam ( m , tau , attrset , osh , x ) , paramlist ) , econs ( lv , elist ) , G , L , M ) = actcons ( actAlias ( ell , ell' ) , actlist )
+
+
+  defn
+  actsToOells ( actlist ) = oellist :: :: ActsToOells :: 'ActOell_'
+    {{ com associated locations for disjointArgs, absent on copy-in }}
+  by
+
+    ------------------------------------------------------- :: Nil
+    actsToOells ( actnil ) = oellnil
+
+    actsToOells ( actlist ) = oellist
+    ------------------------------------------------------- :: Copy
+    actsToOells ( actcons ( actCopy ( v ) , actlist ) ) = oellcons ( oellNone , oellist )
+
+    actsToOells ( actlist ) = oellist
+    ------------------------------------------------------- :: Alias
+    actsToOells ( actcons ( actAlias ( ell , ell' ) , actlist ) ) = oellcons ( oellSome ( ell' ) , oellist )
+
+
+%% bindParams step 3
+
+  defn
+  bindRest ( paramlist , actlist , S , M ) = ( L , L' , S' , M' ) :: :: BindRest :: 'BindR_'
+    {{ com step 3 of bindParams }}
+  by
+
+    ------------------------------------------------------- :: Empty
+    bindRest ( plnil , actnil , S , M ) = ( lnil , lnil , S , M )
+
+    Pointer isin attrset
+    lockIn ( S , M , b ) = ( S1 , M1 )
+    bindRest ( paramlist , actlist , S1 , M1 ) = ( L1 , L2 , S' , M' )
+    ------------------------------------------------------- :: InPtr
+    bindRest ( plcons ( mkParam ( in , tau , attrset , osh , x ) , paramlist ) , actcons ( actAlias ( ell , loc ( b , delta ) ) , actlist ) , S , M ) = ( lbind ( L1 , x , loc ( b , delta ) ) , L2 , S' , M' )
+
+    Allocatable isin attrset
+    Pointer attrNotIn attrset
+    load ( M , loc ( b , delta ) ) = ref ( b' , delta' )
+    delta' = 0
+    lockIn ( S , M , b ) = ( S1 , M1 )
+    lockIn ( S1 , M1 , b' ) = ( S2 , M2 )
+    bindRest ( paramlist , actlist , S2 , M2 ) = ( L1 , L2 , S' , M' )
+    ------------------------------------------------------- :: InAllocRef
+    bindRest ( plcons ( mkParam ( in , tau , attrset , osh , x ) , paramlist ) , actcons ( actAlias ( ell , loc ( b , delta ) ) , actlist ) , S , M ) = ( lbind ( L1 , x , loc ( b , delta ) ) , L2 , S' , M' )
+
+    Allocatable isin attrset
+    Pointer attrNotIn attrset
+    load ( M , loc ( b , delta ) ) = null
+    lockIn ( S , M , b ) = ( S1 , M1 )
+    bindRest ( paramlist , actlist , S1 , M1 ) = ( L1 , L2 , S' , M' )
+    ------------------------------------------------------- :: InAllocNull
+    bindRest ( plcons ( mkParam ( in , tau , attrset , osh , x ) , paramlist ) , actcons ( actAlias ( ell , loc ( b , delta ) ) , actlist ) , S , M ) = ( lbind ( L1 , x , loc ( b , delta ) ) , L2 , S' , M' )
+
+    Pointer attrNotIn attrset
+    Allocatable attrNotIn attrset
+    lockIn ( S , M , b ) = ( S1 , M1 )
+    bindRest ( paramlist , actlist , S1 , M1 ) = ( L1 , L2 , S' , M' )
+    ------------------------------------------------------- :: InArr
+    bindRest ( plcons ( mkParam ( in , tau , attrset , shDeferred ( n ) , x ) , paramlist ) , actcons ( actAlias ( ell , loc ( b , delta ) ) , actlist ) , S , M ) = ( lbind ( L1 , x , loc ( b , delta ) ) , L2 , S' , M' )
+
+    allocScalar ( M , static , attrsnil , tau , true ) = ( M1 , b )
+    delta = 0
+    store ( M1 , loc ( b , delta ) , v ) = M2
+    lock ( M2 , b ) = M3
+    bindRest ( paramlist , actlist , S , M3 ) = ( L1 , L2 , S' , M' )
+    ------------------------------------------------------- :: InCopy
+    bindRest ( plcons ( mkParam ( in , tau , attrset , shNone , x ) , paramlist ) , actcons ( actCopy ( v ) , actlist ) , S , M ) = ( lbind ( L1 , x , loc ( b , delta ) ) , lbind ( L2 , x , loc ( b , delta ) ) , S' , M' )
+
+    Pointer attrNotIn attrset
+    Allocatable attrNotIn attrset
+    bindRest ( paramlist , actlist , S , M ) = ( L1 , L2 , S' , M' )
+    ------------------------------------------------------- :: InOutPlain
+    bindRest ( plcons ( mkParam ( inout , tau , attrset , osh , x ) , paramlist ) , actcons ( actAlias ( ell , ell' ) , actlist ) , S , M ) = ( lbind ( L1 , x , ell' ) , L2 , S' , M' )
+
+    Pointer isin attrset
+    bindRest ( paramlist , actlist , S , M ) = ( L1 , L2 , S' , M' )
+    ------------------------------------------------------- :: InOutPtr
+    bindRest ( plcons ( mkParam ( inout , tau , attrset , osh , x ) , paramlist ) , actcons ( actAlias ( ell , ell' ) , actlist ) , S , M ) = ( lbind ( L1 , x , ell' ) , L2 , S' , M' )
+
+    Allocatable isin attrset
+    bindRest ( paramlist , actlist , S , M ) = ( L1 , L2 , S' , M' )
+    ------------------------------------------------------- :: InOutAlloc
+    bindRest ( plcons ( mkParam ( inout , tau , attrset , osh , x ) , paramlist ) , actcons ( actAlias ( ell , ell' ) , actlist ) , S , M ) = ( lbind ( L1 , x , ell' ) , L2 , S' , M' )
+
+    Pointer attrNotIn attrset
+    Allocatable attrNotIn attrset
+    store ( M , ell' , undef ) = M1
+    bindRest ( paramlist , actlist , S , M1 ) = ( L1 , L2 , S' , M' )
+    ------------------------------------------------------- :: OutPlainScl
+    bindRest ( plcons ( mkParam ( out , tau , attrset , shNone , x ) , paramlist ) , actcons ( actAlias ( ell , ell' ) , actlist ) , S , M ) = ( lbind ( L1 , x , ell' ) , L2 , S' , M' )
+
+    Pointer attrNotIn attrset
+    Allocatable attrNotIn attrset
+    lookupRank ( M , b ) = n
+    rankpos ( n )
+    lookupMeta ( M , b ) = mkMeta ( kind , attrset' , bpl , tau' , n , mut )
+    bplSize ( bpl ) = n1
+    undefVals ( n1 ) = vlist
+    delta = 0
+    Arraystore ( M , b , delta , vlist ) = M1
+    bindRest ( paramlist , actlist , S , M1 ) = ( L1 , L2 , S' , M' )
+    ------------------------------------------------------- :: OutPlainArr
+    bindRest ( plcons ( mkParam ( out , tau , attrset , shDeferred ( n' ) , x ) , paramlist ) , actcons ( actAlias ( ell , loc ( b , delta' ) ) , actlist ) , S , M ) = ( lbind ( L1 , x , loc ( b , delta' ) ) , L2 , S' , M' )
+
+    Pointer isin attrset
+    store ( M , ell' , undef ) = M1
+    bindRest ( paramlist , actlist , S , M1 ) = ( L1 , L2 , S' , M' )
+    ------------------------------------------------------- :: OutPtr
+    bindRest ( plcons ( mkParam ( out , tau , attrset , osh , x ) , paramlist ) , actcons ( actAlias ( ell , ell' ) , actlist ) , S , M ) = ( lbind ( L1 , x , ell' ) , L2 , S' , M' )
+
+    Allocatable isin attrset
+    Pointer attrNotIn attrset
+    load ( M , loc ( b , delta ) ) = ref ( b' , delta' )
+    delta' = 0
+    dealloc ( M , b' ) = M1
+    store ( M1 , loc ( b , delta ) , null ) = M2
+    bindRest ( paramlist , actlist , S , M2 ) = ( L1 , L2 , S' , M' )
+    ------------------------------------------------------- :: OutAllocRef
+    bindRest ( plcons ( mkParam ( out , tau , attrset , osh , x ) , paramlist ) , actcons ( actAlias ( ell , loc ( b , delta ) ) , actlist ) , S , M ) = ( lbind ( L1 , x , loc ( b , delta ) ) , L2 , S' , M' )
+
+    Allocatable isin attrset
+    Pointer attrNotIn attrset
+    load ( M , loc ( b , delta ) ) = null
+    bindRest ( paramlist , actlist , S , M ) = ( L1 , L2 , S' , M' )
+    ------------------------------------------------------- :: OutAllocNull
+    bindRest ( plcons ( mkParam ( out , tau , attrset , osh , x ) , paramlist ) , actcons ( actAlias ( ell , loc ( b , delta ) ) , actlist ) , S , M ) = ( lbind ( L1 , x , loc ( b , delta ) ) , L2 , S' , M' )
+
+
+  defn
+  bindParams ( G , L , M , paramlist , elist ) = ( L1 , L2 , S , M' ) :: :: BindParams :: 'BindP_'
+    {{ com bindParams: eval, disjointArgs, then mode cases }}
+  by
+
+    evalActuals ( paramlist , elist , G , L , M ) = actlist
+    actsToOells ( actlist ) = oellist
+    disjointArgs ( paramlist , elist , oellist )
+    bindRest ( paramlist , actlist , snil , M ) = ( L1 , L2 , S , M' )
+    ------------------------------------------------------- :: Bind
+    bindParams ( G , L , M , paramlist , elist ) = ( L1 , L2 , S , M' )
+
+
+%% Block concatenation
+
+  defn
+  blcat ( bl , bl' ) = bl'' :: :: BlCat :: 'BlCat_'
+    {{ com block concatenation }}
+  by
+
+    -------------------------------- :: Eps
+    blcat ( eps , bl ) = bl
+
+    blcat ( bl , bl' ) = bl''
+    -------------------------------- :: Stmt
+    blcat ( s ; bl , bl' ) = s ; bl''
+
+ 
+    blcat ( bl , bl' ) = bl''
+    -------------------------------- :: Exit
+    blcat ( exit ; bl , bl' ) = exit ; bl''
+
+    blcat ( bl , bl' ) = bl''
+    -------------------------------- :: Cycle
+    blcat ( cycle ; bl , bl' ) = cycle ; bl''
+
+    blcat ( bl , bl' ) = bl''
+    -------------------------------- :: Runtime
+    blcat ( rt ; bl , bl' ) = rt ; bl''
+
+
+%% Output trace concatenation
+
+  defn
+  oappend ( o , o' ) = o'' :: :: OAppend :: 'OApp_'
+    {{ com output trace concatenation }}
+  by
+
+    -------------------------------- :: Nil
+    oappend ( onil , o ) = o
+
+    oappend ( o , o' ) = o''
+    -------------------------------------------- :: Cons
+    oappend ( ocons ( v , o ) , o' ) = ocons ( v , o'' )
+
+
+%% Expression evaluation.
+
+  defn
+  lv | G ; L ; M =>lv ell :: :: EvalLV :: 'Lv_'
+    {{ com l-value evaluation }}
+  by
+
+    %% resolution happens at the point of access.  
+    lookupL ( L , x ) = ell
+    --------------------------------------------------------------------------- :: Var
+    x | G ; L ; M =>lv ell
+    
+    %% here x can be pointer or allocatable. see below example.
+    %% integer, target :: t(3)
+    %% integer, pointer :: p(:)
+    %% p => t
+    %% p(1) = 7    
+    %% A subscript commits to the data, so resolve the descriptor here  also it can be pointer or allocatable.
+    x | G ; L ; M =>lv ell
+    resolveLoc ( M , ell ) = loc ( b' , delta' )
+    lookupRank ( M , b' ) = n
+    rankpos ( n )
+    lookupMeta ( M , b' ) = meta
+    elist | G ; L ; M =>rvs vlist
+    arrayLoc ( b' , delta' , meta , vlist ) = ( b'' , delta'' )
+    --------------------------------------------------------------------------- :: ArrayAcc
+    x ( elist ) | G ; L ; M =>lv loc ( b'' , delta'' )
+
+
+  defn
+  e | G ; L ; M =>rv v :: :: EvalRV :: 'E_'
+    {{ com r-value evaluation }}
+  by
+
+    -------------------- :: Val
+    v | G ; L ; M =>rv v
+
+    x | G ; L ; M =>lv loc ( b , delta )
+    resolveLoc ( M , loc ( b , delta ) ) = loc ( b' , delta' )
+    lookupRank ( M , b' ) = n
+    iszero ( n )
+    load ( M , loc ( b' , delta' ) ) = v
+    -------------------------------- :: Var
+    x | G ; L ; M =>rv v
+
+    e | G ; L ; M =>rv v1
+    evalUnOp ( op1 , v1 ) = v
+    -------------------------------- :: Unary
+    op1 e | G ; L ; M =>rv v
+
+    e1 | G ; L ; M =>rv v1
+    e2 | G ; L ; M =>rv v2
+    evalBinOp ( op2 , v1 , v2 ) = v
+    -------------------------------- :: Binary
+    e1 op2 e2 | G ; L ; M =>rv v
+
+  %% here we dont need resolution as it is already resolved in the lval array access rule.
+    x ( elist ) | G ; L ; M =>lv ell
+    load ( M , ell ) = v
+    -------------------------------- :: ArrayAcc
+    x ( elist ) | G ; L ; M =>rv v
+
+
+  defn
+  elist | G ; L ; M =>rvs vlist :: :: EvalRVS :: 'Ervs_'
+    {{ com list r-value evaluation }}
+  by
+
+    ------------------------------------------ :: Nil
+    enil | G ; L ; M =>rvs vnil
+
+    e | G ; L ; M =>rv v1
+    elist | G ; L ; M =>rvs vlist
+    ------------------------------------------ :: Cons
+    econs ( e , elist ) | G ; L ; M =>rvs vcons ( v1 , vlist )
+
+
+  defn
+  scalarLhs ( lv , M , ell ) :: :: ScalarLhs :: 'SclLhs_'
+    {{ com S-Assign LHS: an element, or a rank-0 name }}
+  by
+
+    ------------------------------------------------------- :: Element
+    scalarLhs ( x ( elist ) , M , ell )
+
+    lookupRank ( M , b ) = n
+    iszero ( n )
+    ------------------------------------------------------- :: Name
+    scalarLhs ( x , M , loc ( b , delta ) )
+
+
+%% Statement reduction — ordinary blocks
+
+  defn
+  G |- L ; M ; bl ->b L' ; M' ; bl' emit o :: :: Stmtbl :: 'Stmtbl_'
+    {{ com statement block }}
+  by
+
+    lv | G ; L ; M =>lv loc ( b , delta )
+    e | G ; L ; M =>rv v
+    resolveLoc ( M , loc ( b , delta ) ) = loc ( b' , delta' )
+    scalarLhs ( lv , M , loc ( b' , delta' ) )
+    store ( M , loc ( b' , delta' ) , v ) = M'
+    ------------------------------------------------------- :: SAssign
+    G |- L ; M ; lv = e ; bl ->b L ; M' ; bl emit onil
+
+    x | G ; L ; M =>lv loc ( b , delta )
+    x' | G ; L ; M =>lv loc ( b1 , delta1 )
+    resolveLoc ( M , loc ( b , delta ) ) = loc ( b' , delta' )
+    resolveLoc ( M , loc ( b1 , delta1 ) ) = loc ( b2 , delta2 )
+    lookupRank ( M , b' ) = n
+    rankpos ( n )
+    lookupRank ( M , b2 ) = n
+    copyOut ( M , loc ( b2 , delta2 ) , loc ( b' , delta' ) ) = M'
+    ------------------------------------------------------- :: SArrCopy
+    G |- L ; M ; x = x' ; bl ->b L ; M' ; bl emit onil
+
+    lv | G ; L ; M =>rv v
+    ------------------------------------------------------- :: SWrite
+    G |- L ; M ; write lv ; bl ->b L ; M ; bl emit ocons ( v , onil )
+
+    x | G ; L ; M =>lv loc ( b , delta )
+    resolveLoc ( M , loc ( b , delta ) ) = loc ( b' , delta' )
+    lookupRank ( M , b' ) = n
+    rankpos ( n )
+    delta' = 0
+    arrayLoad ( M , loc ( b' , delta' ) ) = vlist
+    vlistToTrace ( vlist ) = o
+    ------------------------------------------------------- :: SWriteArr
+    G |- L ; M ; write x ; bl ->b L ; M ; bl emit o
+
+    elist | G ; L ; M =>rvs vlist
+    x | G ; L ; M =>lv loc ( b , delta )
+    resolveLoc ( M , loc ( b , delta ) ) = loc ( b' , delta' )
+    lookupRank ( M , b' ) = n
+    rankpos ( n )
+    delta' = 0
+    lookupMeta ( M , b' ) = mkMeta ( kind , attrset , bpl , tau , n , mut )
+    bplSize ( bpl ) = n'
+    vlistLen ( vlist ) = n'
+    Arraystore ( M , b' , delta' , vlist ) = M'
+    ------------------------------------------------------- :: SArrAssign
+    G |- L ; M ; x = [ elist ] ; bl ->b L ; M' ; bl emit onil
+
+    %% LHS must be a pointer and assocval of the RHS is stored.
+    lv | G ; L ; M =>lv loc ( b , delta )
+    lv' | G ; L ; M =>lv loc ( b' , delta' )
+    lookupAttrs ( M , b ) = attrset
+    Pointer isin attrset
+    assocval ( M , loc ( b' , delta' ) ) = v
+    store ( M , loc ( b , delta ) , v ) = M'
+    ------------------------------------------------------- :: SPtrAssign
+    G |- L ; M ; lv ptrarrow lv' ; bl ->b L ; M' ; bl emit onil
+
+    e | G ; L ; M =>rv logical ( bv )
+    bv = true
+    blcat ( bl' , bl ) = bl1
+    ------------------------------------------------------- :: SIfTrue
+    G |- L ; M ; if ( e ) bl' else bl'' ; bl ->b L ; M ; bl1 emit onil
+
+    e | G ; L ; M =>rv logical ( bv )
+    bv = false
+    blcat ( bl'' , bl ) = bl1
+    ------------------------------------------------------- :: SIfFalse
+    G |- L ; M ; if ( e ) bl' else bl'' ; bl ->b L ; M ; bl1 emit onil
+
+    e1 | G ; L ; M =>rv int ( z1 )
+    e2 | G ; L ; M =>rv int ( z2 )
+    e3 | G ; L ; M =>rv int ( z3 )
+    loopCond ( z1 , z2 , z3 ) = bv
+    bv = true
+    x | G ; L ; M =>lv loc ( b , delta )
+    resolveLoc ( M , loc ( b , delta ) ) = loc ( b' , delta' )
+    lookupMeta ( M , b' ) = mkMeta ( kind , attrset , bpl , tau , n , mut )
+    store ( M , loc ( b' , delta' ) , int ( z1 ) ) = M2
+    lock ( M2 , b' ) = M'
+    ------------------------------------------------------- :: SDoTrue
+    G |- L ; M ; do x = e1 , e2 , e3 bl1 ; bl ->b L ; M' ; loopgo ( x , z1 , z2 , z3 , bl1 , bl1 , mut ) ; bl emit onil
+
+    e1 | G ; L ; M =>rv int ( z1 )
+    e2 | G ; L ; M =>rv int ( z2 )
+    e3 | G ; L ; M =>rv int ( z3 )
+    negLoopCond ( z1 , z2 , z3 )
+    x | G ; L ; M =>lv loc ( b , delta )
+    resolveLoc ( M , loc ( b , delta ) ) = loc ( b' , delta' )
+    store ( M , loc ( b' , delta' ) , int ( z1 ) ) = M'
+    ------------------------------------------------------- :: SDoFalse
+    G |- L ; M ; do x = e1 , e2 , e3 bl1 ; bl ->b L ; M' ; bl emit onil
+
+    G |- L ; M ; s ; bl2 ->b L ; M' ; bl2' emit o
+    ------------------------------------------------------- :: SLoopGoStep
+    G |- L ; M ; loopgo ( x , z1 , z2 , z3 , bl1 , s ; bl2 , mut ) ; bl ->b L ; M' ; loopgo ( x , z1 , z2 , z3 , bl1 , bl2' , mut ) ; bl emit o
+
+    G |- L ; M ; loopgo ( x' , z4 , z5 , z6 , bl3 , bl4 , mut' ) ; bl2 ->b L ; M' ; bl2' emit o
+    ------------------------------------------------------- :: SLoopGoStepLoop
+    G |- L ; M ; loopgo ( x , z1 , z2 , z3 , bl1 , loopgo ( x' , z4 , z5 , z6 , bl3 , bl4 , mut' ) ; bl2 , mut ) ; bl ->b L ; M' ; loopgo ( x , z1 , z2 , z3 , bl1 , bl2' , mut ) ; bl emit o
+
+    x | G ; L ; M =>lv loc ( b , delta )
+    resolveLoc ( M , loc ( b , delta ) ) = loc ( b' , delta' )
+    setMut ( M , b' , mut ) = M'
+    z1 zplus z3 = z4
+    ------------------------------------------------------- :: SLoopGoDone
+    G |- L ; M ; loopgo ( x , z1 , z2 , z3 , bl1 , eps , mut ) ; bl ->b L ; M' ; do x = int ( z4 ) , int ( z2 ) , int ( z3 ) bl1 ; bl emit onil
+
+    x | G ; L ; M =>lv loc ( b , delta )
+    resolveLoc ( M , loc ( b , delta ) ) = loc ( b' , delta' )
+    setMut ( M , b' , mut ) = M'
+    ------------------------------------------------------- :: SLoopGoExit
+    G |- L ; M ; loopgo ( x , z1 , z2 , z3 , bl1 , exit ; bl2 , mut ) ; bl ->b L ; M' ; bl emit onil
+
+    x | G ; L ; M =>lv loc ( b , delta )
+    resolveLoc ( M , loc ( b , delta ) ) = loc ( b' , delta' )
+    setMut ( M , b' , mut ) = M'
+    z1 zplus z3 = z4
+    ------------------------------------------------------- :: SLoopGoCycle
+    G |- L ; M ; loopgo ( x , z1 , z2 , z3 , bl1 , cycle ; bl2 , mut ) ; bl ->b L ; M' ; do x = int ( z4 ) , int ( z2 ) , int ( z3 ) bl1 ; bl emit onil
+
+    evalBounds ( bexprlist , G , L , M ) = bpl
+    x | G ; L ; M =>lv loc ( b , delta )
+    lookupAttrs ( M , b ) = attrset
+    Allocatable isin attrset
+    load ( M , loc ( b , delta ) ) = null
+    lookupTau ( M , b ) = alloc ( B )
+    lookupRank ( M , b ) = n
+    rankpos ( n )
+    alloc ( M , heap , bpl , B ) = ( M1 , b' )
+    restrictTarget ( attrset ) = attrset'
+    setAttrs ( M1 , b' , attrset' ) = M2
+    delta' = 0
+    store ( M2 , loc ( b , delta ) , ref ( b' , delta' ) ) = M'
+    ------------------------------------------------------- :: SAllocate
+    G |- L ; M ; allocateArr x ( bexprlist ) ; bl ->b L ; M' ; bl emit onil
+
+    x | G ; L ; M =>lv loc ( b , delta )
+    lookupAttrs ( M , b ) = attrset
+    Allocatable isin attrset
+    load ( M , loc ( b , delta ) ) = null
+    lookupTau ( M , b ) = alloc ( B )
+    lookupRank ( M , b ) = n
+    iszero ( n )
+    restrictTarget ( attrset ) = attrset'
+    allocScalar ( M , heap , attrset' , B , true ) = ( M1 , b' )
+    delta' = 0
+    store ( M1 , loc ( b , delta ) , ref ( b' , delta' ) ) = M'
+    ------------------------------------------------------- :: SAllocateScalar
+    G |- L ; M ; allocateSclr x ; bl ->b L ; M' ; bl emit onil
+
+    x | G ; L ; M =>lv loc ( b , delta )
+    lookupAttrs ( M , b ) = attrset
+    Allocatable isin attrset
+    load ( M , loc ( b , delta ) ) = ref ( b' , delta' )
+    lookupKind ( M , b' ) = heap
+    dealloc ( M , b' ) = M1
+    store ( M1 , loc ( b , delta ) , null ) = M'
+    ------------------------------------------------------- :: SDeallocate
+    G |- L ; M ; deallocate x ; bl ->b L ; M' ; bl emit onil
+
+    lookupSub ( G , p ) = mkFbody ( paramlist , decllist , bl1 )
+    bindParams ( G , L , M , paramlist , elist ) = ( L1 , L2 , S , M0 )
+    initDecls ( decllist , G , L1 , M0 ) = ( L' , M1 )
+    G |- L' ; M1 ; bl1 ->*b L' ; M2 emit o
+    envMinus ( L' , L1 ) = L3
+    envUnion ( L2 , L3 ) = L4
+    freeLocals ( L4 , M2 ) = M3
+    unlockAll ( S , M3 ) = M'
+    ------------------------------------------------------- :: SCall
+    G |- L ; M ; call p ( elist ) ; bl ->b L ; M' ; bl emit o
+
+    lookupFun ( G , f ) = ( tau , mkFbody ( paramlist , decllist , bl1 ) )
+    bindParams ( G , L , M , paramlist , elist ) = ( L1 , L2 , S , M0 )
+    initDecls ( decllist , G , L1 , M0 ) = ( L' , M1 )
+    f = x
+    lookupL ( L' , x ) = loc ( b1 , delta1 )
+    delta1 = 0
+    lookupAttrs ( M1 , b1 ) = attrset
+    Pointer attrNotIn attrset
+    Allocatable attrNotIn attrset
+    lookupTau ( M1 , b1 ) = tau
+    lv | G ; L ; M1 =>lv loc ( b , delta )
+    resolveLoc ( M1 , loc ( b , delta ) ) = loc ( b2 , delta2 )
+    lookupTau ( M1 , b2 ) = tau
+    G |- L' ; M1 ; bl1 ->*b L' ; M2 emit o
+    copyOut ( M2 , loc ( b1 , delta1 ) , loc ( b2 , delta2 ) ) = M3
+    envMinus ( L' , L1 ) = L3
+    envUnion ( L2 , L3 ) = L4
+    freeLocals ( L4 , M3 ) = M4
+    unlockAll ( S , M4 ) = M'
+    ------------------------------------------------------- :: SFunCall
+    G |- L ; M ; lv = f ( elist ) ; bl ->b L ; M' ; bl emit o
+
+%% Multi-step closure and whole-program execution
+
+  defn
+  G |- L ; M ; bl ->*b L' ; M' emit o :: :: StmtblStar :: 'StmtblS_'
+    {{ com ordinary block runs to completion }}
+  by
+
+    ------------------------------------------ :: Refl
+    G |- L ; M ; eps ->*b L ; M emit onil
+
+    G |- L ; M ; bl ->b L1 ; M1 ; bl' emit o1
+    G |- L1 ; M1 ; bl' ->*b L' ; M' emit o2
+    oappend ( o1 , o2 ) = o
+    ------------------------------------------ :: Step
+    G |- L ; M ; bl ->*b L' ; M' emit o
+
+
+  defn
+  PR =>prog M emit o :: :: Program :: 'Prog_'
+    {{ com program execution, producing the final memory and output trace }}
+  by
+
+    buildProcs ( defnlist ) = G
+    initDecls ( decllist , G , lnil , mnil ) = ( L , M1 )
+    G |- L ; M1 ; bl ->*b L ; M emit o
+    -------------------------------------------- :: MainC
+    mkPR ( mkMain ( x , mkPbodyC ( decllist , bl , defnlist ) ) ) =>prog M emit o
+
+    initDecls ( decllist , gnil , lnil , mnil ) = ( L , M1 )
+    gnil |- L ; M1 ; bl ->*b L ; M emit o
+    -------------------------------------------- :: Main
+    mkPR ( mkMain ( x , mkPbody ( decllist , bl ) ) ) =>prog M emit o
+
+

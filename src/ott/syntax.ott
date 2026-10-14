@@ -1,0 +1,449 @@
+%% syntax.ott — FLight grammar, runtime syntax, and formula premises
+
+embed {{ coq
+From Stdlib Require Import ZArith.ZArith.
+From Stdlib Require Import QArith.QArith.
+From Stdlib Require Import QArith.Qround.
+From Stdlib Require Import Strings.String.
+From Stdlib Require Import Strings.Ascii.
+From Stdlib Require Import Bool.Bool.
+From Stdlib Require Import Lists.List.
+From Stdlib Require Import Arith.Arith.
+From Stdlib Require Import Arith.EqNat.
+Open Scope string_scope.
+Open Scope nat_scope.
+}}
+
+%%  METAVARIABLES
+
+metavar x   ::= {{ com variable identifier }}    {{ coq nat }}         {{ coq-equality }}
+metavar f   ::= {{ com function identifier }}    {{ coq nat }}         {{ coq-equality }}
+metavar p   ::= {{ com subroutine identifier }}  {{ coq nat }}         {{ coq-equality }}
+metavar z   ::= {{ com integer literal }}        {{ coq Z }}           {{ coq-equality apply Z.eq_dec. }}
+metavar n   ::= {{ com natural number }}         {{ coq nat }}         {{ coq-equality }}
+metavar r   ::= {{ com real literal }}           {{ coq Q }}           {{ coq-equality decide equality. apply Pos.eq_dec. apply Z.eq_dec. }}
+metavar cc  ::= {{ com character literal }}      {{ coq Ascii.ascii }} {{ coq-equality apply Ascii.ascii_dec. }}
+%metavar len ::= {{ com character length }}       {{ coq nat }}         {{ coq-equality }}
+metavar bv  ::= {{ com boolean value }}          {{ coq bool }}        {{ coq-equality }}
+
+
+%%  GRAMMAR — SURFACE SYNTAX
+
+grammar
+
+terminals :: 'terminals_' ::=
+  | eps          ::  :: eps
+  | undef        ::  :: undef
+  | null         ::  :: null
+  | static       ::  :: static
+  | heap         ::  :: heap
+  | freed        ::  :: freed
+  | in           ::  :: modein
+  | out          ::  :: modeout
+  | inout        ::  :: modeinout
+  | loopgo       ::  :: loopgo
+  | allocateArr  ::  :: allocateArr
+  | allocateSclr ::  :: allocateSclr
+  | deallocate   ::  :: deallocate
+  | exit         ::  :: exit
+  | cycle        ::  :: cycle
+  | call         ::  :: call
+  | write        ::  :: write
+  | emit         ::  :: emit {{ tex \;\rhd\; }}
+  | fun          ::  :: kfun
+  | sub          ::  :: sub
+  | do           ::  :: do
+  | if           ::  :: if
+  | else         ::  :: else
+  | intent       ::  :: intent
+  | contains     ::  :: contains
+  | program      ::  :: program
+  | ptrarrow     ::  :: ptrarrow {{ tex \Rightarrow }}
+  | =>lv         ::  :: evalLV
+  | =>rv         ::  :: evalRV
+  | =>rvs        ::  :: evalRVS
+  | =>prog       ::  :: evalProg
+  | noteq        ::  :: noteq
+  | true         ::  :: btrue
+  | false        ::  :: bfalse
+  | ->b          ::  :: Sstmt
+  | ->*b         ::  :: BlkRed
+  | isin         ::  :: isin
+  | attrNotIn    ::  :: attrNotIn
+  | indom        ::  :: indom
+  | notindom     ::  :: notindom
+  | zplus        ::  :: zplus
+  | |-           ::  :: turnstile {{ tex \vdash }}
+
+%%  Basic types
+
+B :: 'B_' ::= {{ com basic types }}
+  | int          ::  :: Int      {{ tex \Tint }}
+  | real         ::  :: Real     {{ tex \Treal }}
+  | logical      ::  :: Logical  {{ tex \Tbool }}
+  | char [ n ]   ::  :: Char     {{ tex \Tchar{[[n]]} }}
+
+%%  Bound pairs (runtime, hence z)
+
+bp :: 'bp_' ::= {{ com bound pair }}
+  | mkBP ( z , z' ) ::  :: Pair {{ tex ([[z]]:[[z']]) }}
+
+bpl :: 'bpl_' ::= {{ com bound pair list }}
+  | bplnil               ::  :: Nil  {{ tex \cdot }}
+  | bplcons ( bp , bpl ) ::  :: Cons {{ tex [[bp]],[[bpl]] }}
+
+%%  Types ( bounds and rank live in the shape )
+
+tau :: 'tau_' ::= {{ com types }}
+  | B          ::  :: Base  {{ tex [[B]] }}
+  | arr ( B )  ::  :: Arr   {{ tex \mathsf{arr}([[B]]) }}
+  | ptr [ B ]  ::  :: Ptr   {{ tex \Tptr{[[B]]} }}
+  | alloc ( B ) ::  :: Alloc {{ tex \mathsf{alloc}([[B]]) }}
+
+%%  Modes and attributes
+
+m :: 'm_' ::= {{ com parameter modes }}
+  | in     ::  :: In    {{ tex \mIn }}
+  | out    ::  :: Out   {{ tex \mOut }}
+  | inout  ::  :: InOut {{ tex \mInOut }}
+
+attr :: 'attr_' ::= {{ com variable attributes }}
+  | Pointer     ::  :: Pointer
+  | Allocatable ::  :: Allocatable
+  | Target      ::  :: Target
+  %| Dimension   ::  :: Dimension
+  | Parameter   ::  :: Parameter
+
+attrset :: 'attrset_' ::= {{ com attribute set }}
+  | attrsnil                    ::  :: Nil  {{ tex \emptyset }}
+  | attrcons ( attr , attrset ) ::  :: Cons {{ tex [[attr]], [[attrset]] }}
+
+%%  Operators
+
+op1 :: 'op1_' ::= {{ com unary operators }}
+  | neg    ::  :: Neg    {{ tex - }}
+  | lnot   ::  :: Not    {{ tex \nott }}
+  | toint  ::  :: ToInt  {{ tex \Tint }}
+  | toreal ::  :: ToReal {{ tex \Treal }}
+
+op2 :: 'op2_' ::= {{ com binary operators }}
+  | plus   ::  :: Add {{ tex + }}
+  | minus  ::  :: Sub {{ tex - }}
+  | times  ::  :: Mul {{ tex \times }}
+  | eqop   ::  :: Eq  {{ tex = }}
+  | ltop   ::  :: Lt  {{ tex < }}
+  | leop   ::  :: Le  {{ tex \le }}
+  | neqop  ::  :: Neq {{ tex \neq }}
+  | gtop   ::  :: Gt  {{ tex > }}
+  | geop   ::  :: Ge  {{ tex \ge }}
+  | andop  ::  :: And {{ tex \wedge }}
+  | orop   ::  :: Or  {{ tex \vee }}
+  | divop  ::  :: Div {{ tex / }}
+
+%%  Values, left-values, expressions
+
+v :: 'v_' ::= {{ com runtime values }}
+  | int ( z )         ::  :: VInt     {{ tex \vint{[[z]]} }}
+  | real ( r )        ::  :: VReal    {{ tex \vreal{[[r]]} }}
+  | logical ( bv )    ::  :: VLogical {{ tex \vbool{[[bv]]} }}
+  | char ( cc )       ::  :: VChar    {{ tex \vchar{[[cc]]} }}
+  | ref ( b , delta ) ::  :: VRef     {{ tex \vref{[[b]]}{[[delta]]} }}
+  | null              ::  :: VNull    {{ tex \vnull }}
+  | undef             ::  :: VUndef   {{ tex \vundef }}
+
+lv :: 'lv_' ::= {{ com left-values }}
+  | x            ::  :: Var
+  | x ( elist )  ::  :: ArrAcc
+
+e :: 'expr_' ::= {{ com expressions }}
+  | v            ::  :: Val
+  | lv           ::  :: LVal
+  | op1 e        ::  :: UnOp
+  | e1 op2 e2    ::  :: BinOp
+  | ( e )        :: S :: Paren {{ tex ([[e]]) }} {{ coq [[e]] }}
+  %% S = sugar, not a real AST node: ( e ) and e are the same.
+
+elist :: 'elist_' ::= {{ com expression list }}
+  | enil                ::  :: Nil
+  | econs ( e , elist ) ::  :: Cons
+
+vlist :: 'vlist_' ::= {{ com value list }}
+  | vnil                ::  :: Nil
+  | vcons ( v , vlist ) ::  :: Cons
+
+%%  Bound expression pairs
+
+bexpr :: 'bexpr_' ::= {{ com bound expression pair }}
+  | bpairexpr ( e , e' ) ::  :: Pair
+
+bexprlist :: 'bexprlist_' ::= {{ com bound expression list }}
+  | bexprnil                        ::  :: Nil
+  | bexprcons ( bexpr , bexprlist ) ::  :: Cons
+
+%%  Shapes
+
+osh :: 'osh_' ::= {{ com optional array shape }}
+  | shExplicit ( bexprlist ) ::  :: Explicit
+  | shDeferred ( n )         ::  :: Deferred
+  | shNone                   ::  :: None
+
+%%  Statements
+
+s :: 's_' ::= {{ com statements }}
+  | lv = e                      ::  :: Assign
+  | lv = f ( elist )            ::  :: FunCall
+  | x = [ elist ]               ::  :: ArrAssign
+  | lv ptrarrow lv'             ::  :: PtrAssign
+  | if ( e ) bl else bl'        ::  :: If
+  | do x = e1 , e2 , e3 bl      ::  :: Do
+  | allocateSclr x              ::  :: AllocateScalar
+  | allocateArr x ( bexprlist ) ::  :: AllocateArray
+  | deallocate x                ::  :: Deallocate
+  | call p ( elist )            ::  :: Call
+  | write lv                    ::  :: Write
+
+%%  Observable output.
+o :: 'o_' ::= {{ com output trace }}
+  | onil            ::  :: Nil  {{ tex \varepsilon }}
+  | ocons ( v , o ) ::  :: Cons {{ tex [[v]] \cdot [[o]] }}
+
+%%  Mutability (runtime only; no surface counterpart)
+
+mut :: 'mut_' ::= {{ com mutability }}
+  | true  ::  :: True  {{ tex \mathsf{true} }}
+  | false ::  :: False {{ tex \mathsf{false} }}
+
+%%  Blocks
+%%  here rt is the runtime logo form instead of r since its used for real
+rt :: 'rt_' ::= {{ com runtime forms }}
+  | loopgo ( x , z1 , z2 , z3 , bl1 , bl2 , mut ) :: I :: LoopGo
+
+bl :: 'bl_' ::= {{ com blocks }}
+  | s ; bl     ::  :: Stmt
+  | exit ; bl  ::  :: Exit
+  | cycle ; bl ::  :: Cycle
+  | eps        ::  :: Eps
+  | rt ; bl    :: I :: Runtime
+
+  %% I is a custom category, not an ott flag: marks an internal runtime
+  %% construct, suppressible from LaTeX via -tex_suppress_category.
+
+
+%%  Program structure
+
+param :: 'param_' ::= {{ com formal parameter }}
+  | mkParam ( m , tau , attrset , osh , x ) ::  :: Param 
+
+paramlist :: 'paramlist_' ::= {{ com parameter list }}
+  | plnil                        ::  :: Nil
+  | plcons ( param , paramlist ) ::  :: Cons
+
+decl :: 'decl_' ::= {{ com variable declaration }}
+  | dclvar ( tau , attrset , osh , x )       ::  :: Var
+  | dclParam ( tau , attrset , osh , x , e ) ::  :: WithParam
+  %| dclPlain ( tau , x )             ::  :: Plain
+  %| dclplain ( tau , attrset , x )   ::  :: WithAttr
+
+decllist :: 'decllist_' ::= {{ com declaration list }}
+  | dlnil                      ::  :: Nil
+  | dlcons ( decl , decllist ) ::  :: Cons
+
+fbody :: 'fbody_' ::= {{ com procedure body }}
+  | mkFbody ( paramlist , decllist , bl ) ::  :: FBody
+
+pbody :: 'pbody_' ::= {{ com program body }}
+  | mkPbody ( decllist , bl )             ::  :: NoContains
+  | mkPbodyC ( decllist , bl , defnlist ) ::  :: WithContains
+
+%% Argument-name list
+xlist :: 'xlist_' ::= {{ com argument name list }}
+  | xnil                ::  :: Nil
+  | xcons ( x , xlist ) ::  :: Cons
+
+D :: 'D_' ::= {{ com procedure definition }}
+  | funDef ( f , xlist , tau , fbody ) ::  :: FunDef
+  | subDef ( p , xlist , fbody )       ::  :: SubDef
+
+defnlist :: 'defnlist_' ::= {{ com definition list }}
+  | dfnil                   ::  :: Nil
+  | dfcons ( D , defnlist ) ::  :: Cons
+
+mainprog :: 'mainprog_' ::= {{ com main program }}
+  | mkMain ( x , pbody ) ::  :: Main
+
+PR :: 'PR_' ::= {{ com executable program }}
+  | mkPR ( mainprog ) ::  :: Program
+
+
+%%  GRAMMAR — RUNTIME SYNTAX
+
+%%  Block identifiers and byte offsets
+
+b :: 'b_' ::= {{ com block identifier }} {{ coq nat }}
+  | n ::  :: Nat {{ coq [[n]] }}
+
+delta :: 'delta_' ::= {{ com byte offset }} {{ coq nat }}
+  | n ::  :: Nat {{ coq [[n]] }}
+
+%%  Memory locations
+
+ell :: 'ell_' ::= {{ com memory location }}
+  | loc ( b , delta ) ::  :: Loc {{ tex \loc{[[b]]}{[[delta]]} }}
+
+%%  Allocation status
+
+kind :: 'kind_' ::= {{ com allocation status }}
+  | static ::  :: Static {{ tex \kstatic }}
+  | heap   ::  :: Heap   {{ tex \kheap }}
+  | freed  ::  :: Freed  {{ tex \kfreed }}
+
+%%  Memory model
+
+meta :: 'meta_' ::= {{ com cell metadata }}
+  | mkMeta ( kind , attrset , bpl , tau , n , mut ) ::  :: Meta 
+
+mem :: 'mem_' ::= {{ com byte-level cell contents }}
+  | memnil                      ::  :: Empty
+  | membind ( mem , delta , v ) ::  :: Bind
+
+cell :: 'cell_' ::= {{ com memory cell }}
+  | mkCell ( meta , mem ) ::  :: Cell
+
+M :: 'M_' ::= {{ com memory state }}
+  | mnil                   ::  :: Empty
+  | mbind ( M , b , cell ) ::  :: Bind
+
+%%  Environments
+%%  Paper G is a procedure map only.  Variables live in L.
+%%  A function name is bound in L like a variable while its body runs
+%%  f and x share the Coq representation nat, so lbindf is the same
+%%  constructor as lbind.
+
+L :: 'L_' ::= {{ com variable environment }}
+  | lnil                  ::  :: Empty
+  | lbind ( L , x , ell ) ::  :: Bind
+  | lbindf ( L , f , ell ) :: M :: BindF {{ coq (L_Bind [[L]] [[f]] [[ell]]) }}
+
+G :: 'G_' ::= {{ com procedure environment }}
+  | gnil                       ::  :: Empty
+  | gfun ( G , f , tau , fbody ) ::  :: BindFun
+  | gsub ( G , p , fbody )       ::  :: BindSub
+
+%%  locked-block map S: (lockIn / unlockAll).
+
+S :: 'S_' ::= {{ com sealed-block map }}
+  | snil                     ::  :: Empty {{ tex \emptyset }}
+  | sbind ( S , b , mut )    ::  :: Bind  {{ tex \upd{[[S]]}{[[b]]}{[[mut]]} }}
+
+%%  Step 1 of bindParams: a copy-in value, or the unresolved location
+%%  together with the associated location used for binding and disjointness.
+
+act :: 'act_' ::= {{ com evaluated actual }}
+  | actCopy ( v )              ::  :: Copy
+  | actAlias ( ell , ell' )    ::  :: Alias 
+
+actlist :: 'actlist_' ::= {{ com evaluated actual list }}
+  | actnil                     ::  :: Nil
+  | actcons ( act , actlist )  ::  :: Cons
+
+%%  Optional associated location
+
+oell :: 'oell_' ::= {{ com optional location }}
+  | oellNone           ::  :: None {{ tex \varepsilon }}
+  | oellSome ( ell )   ::  :: Some {{ tex [[ell]] }}
+
+oellist :: 'oellist_' ::= {{ com optional location list }}
+  | oellnil                      ::  :: Nil
+  | oellcons ( oell , oellist )  ::  :: Cons
+
+
+%%  FORMULAS
+
+
+formula :: 'formula_' ::=
+  | judgement :: :: judgement
+
+  %%  Disequalities (used in the search rules)
+  | x noteq x'         :: :: XNeq     {{ tex [[x]] \neq [[x']] }}         {{ coq ([[x]] <> [[x']]) }}
+  | b noteq b'         :: :: BNeq     {{ tex [[b]] \neq [[b']] }}         {{ coq ([[b]] <> [[b']]) }}
+  | delta noteq delta' :: :: DeltaNeq {{ tex [[delta]] \neq [[delta']] }} {{ coq ([[delta]] <> [[delta']]) }}
+  | kind noteq kind'   :: :: KindNeq  {{ tex [[kind]] \neq [[kind']] }}   {{ coq ([[kind]] <> [[kind']]) }}
+  | mut noteq mut'     :: :: MutNeq   {{ tex [[mut]] \neq [[mut']] }}     {{ coq ([[mut]] <> [[mut']]) }}
+  | attr noteq attr'   :: :: AttrNeq  {{ tex [[attr]] \neq [[attr']] }}   {{ coq ([[attr]] <> [[attr']]) }}
+  | v noteq v'         :: :: VNeq     {{ tex [[v]] \neq [[v']] }}         {{ coq ([[v]] <> [[v']]) }}
+  | f noteq f'         :: :: FNeq     {{ tex [[f]] \neq [[f']] }}         {{ coq ([[f]] <> [[f']]) }}
+  | p noteq p'         :: :: PNeq     {{ tex [[p]] \neq [[p']] }}         {{ coq ([[p]] <> [[p']]) }}
+  | ell noteq ell'     :: :: EllNeq   {{ tex [[ell]] \neq [[ell']] }}     {{ coq ([[ell]] <> [[ell']]) }}
+  | f = x              :: :: FXEq     {{ tex [[f]] = [[x]] }}             {{ coq ([[f]] = [[x]]) }}
+
+  %%  Negated membership is not a formula: x notindom L and
+  %%  attr attrNotIn attrset are judgements in reduction.ott, stated
+  %%  positively so they do not break strict positivity.
+
+  %%  Offsets and ranks
+  | delta = 0     :: :: DeltaZero {{ tex [[delta]] = 0 }}      {{ coq ([[delta]] = 0) }}
+  | rankpos ( n ) :: :: RankPos   {{ tex [[n]] \ge 1 }}        {{ coq ([[n]] >= 1) }}
+  | iszero ( n )  :: :: IsZero    {{ tex [[n]] = 0 }}          {{ coq ([[n]] = 0) }}
+
+  %%  Boolean tests
+  | bv = true  :: :: BvTrue  {{ coq ([[bv]] = true) }}
+  | bv = false :: :: BvFalse {{ coq ([[bv]] = false) }}
+
+  %%  Integer addition (loop counter)
+  | z1 zplus z2 = z3 :: :: Zplus {{ coq ([[z3]] = ([[z1]] + [[z2]]) %Z ) }}
+
+  %%  Negated loop condition
+  | negLoopCond ( z1 , z2 , z3 ) :: :: NegLoopCond {{ coq (loopCond [[z1]] [[z2]] [[z3]] = Some false) }}
+
+  %%  Arrayness of a type
+  | isarr ( tau )  :: :: IsArr  {{ tex \mathsf{isArray}([[tau]]) }}        {{ coq (isArray [[tau]] = true) }}
+  | notarr ( tau ) :: :: NotArr {{ tex \neg\,\mathsf{isArray}([[tau]]) }}  {{ coq (isArray [[tau]] = false) }}
+
+  %%  these are rocq functions
+  | sizeofB ( B ) = n                :: :: SizeofB    {{ coq (sizeofB [[B]] = [[n]]) }}
+  | evalUnOp ( op1 , v1 ) = v        :: :: EvalUnOp   {{ coq (evalUnOp [[op1]] [[v1]] = Some [[v]]) }}
+  | evalBinOp ( op2 , v1 , v2 ) = v  :: :: EvalBinOp  {{ coq (evalBinOp [[op2]] [[v1]] [[v2]] = Some [[v]]) }}
+  | loopCond ( z1 , z2 , z3 ) = bv   :: :: LoopCond   {{ coq (loopCond [[z1]] [[z2]] [[z3]] = Some [[bv]]) }}
+  | arrayLoc ( b , delta , meta , vlist ) = ( b' , delta' ) :: :: ArrayLoc
+      {{ coq (arrayLoc [[b]] [[delta]] [[meta]] [[vlist]] = Some ( [[b']] , [[delta']] )) }}
+  | bplSize ( bpl ) = n              :: :: BplSize    {{ coq (bplSize [[bpl]] = [[n]]) }}
+  | n = succn ( n' )                 :: :: SuccN      {{ coq ([[n]] = Nat.succ [[n']]) }}
+  | delta = succd ( delta' )         :: :: SuccD      {{ coq ([[delta]] = Nat.succ [[delta']]) }}
+  | mut = true                      :: :: MutTrue    {{ coq ([[mut]] = mut_True) }}
+  | mut = false                     :: :: MutFalse   {{ coq ([[mut]] = mut_False) }}
+  | b = freshBlock ( M )            :: :: FreshBlock {{ coq ([[b]] = freshBlock [[M]]) }}
+
+  %%  Structural connectives
+  | formula1 && formula2 :: :: Conj {{ coq ([[formula1]] /\ [[formula2]]) }}
+  | formula1 || formula2 :: :: Disj {{ coq ([[formula1]] \/ [[formula2]]) }}
+  | ( formula )          :: M :: Bracket       {{ coq ([[formula]]) }}
+  | { formula }          :: M :: HiddenBracket {{ coq ([[formula]]) }}
+
+
+%%  EXTERNAL COQ FUNCTIONS
+%%  arithmetic only
+embed {{ coq
+
+Parameter sizeofB  : B -> nat.
+Parameter evalUnOp : op1 -> v -> option v.
+Parameter evalBinOp : op2 -> v -> v -> option v.
+Parameter loopCond : Z -> Z -> Z -> option bool.
+Parameter arrayLoc : nat -> nat -> meta -> vlist -> option (nat * nat).
+Parameter bplSize  : bpl -> nat.
+Parameter isArray  : tau -> bool.
+
+Fixpoint maxBlock (mm : M) : nat :=
+  match mm with
+  | M_Empty => 0
+  | M_Bind mm' b _ => Nat.max b (maxBlock mm')
+  end.
+
+Definition freshBlock (mm : M) : b := Nat.succ (maxBlock mm).
+
+}}
+
+%%  PARSING
+
+parsing
+  expr_LVal <= expr_Val
+  expr_BinOp left expr_BinOp

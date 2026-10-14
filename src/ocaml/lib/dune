@@ -1,0 +1,14 @@
+; Copy files from Rocq extraction
+
+(copy_files ../../extraction/*.ml)
+
+(copy_files ../../extraction/*.mli)
+
+(library
+ (name flight)
+ (libraries fmt pp_loc))
+
+(ocamllex lexer)
+
+(menhir
+ (modules parser))

@@ -1,0 +1,4 @@
+cases/arg_param.f90:7:30: error: 
+7 |         integer, intent(in), parameter :: x = 10
+                                 ^^^^^^^^^
+Dummy argument cannot have 'parameter' attribute.

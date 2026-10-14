@@ -1,0 +1,8 @@
+cases/non_unique_args.f90:5:25: error: 
+5 |     subroutine foo (x1, x1)
+                            ^^
+Illegal redefinition of symbol "x1".
+Previous definition was here:
+5 |     subroutine foo (x1, x1)
+                        ^^
+

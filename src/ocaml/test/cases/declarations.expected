@@ -1,0 +1,29 @@
+cases/declarations.f90:14:14: error: 
+14 | integer :: d(10,:)       ! same reason as above
+                  ^^^^
+Cannot mix explicit and deferred shape in declaration.
+
+cases/declarations.f90:19:22: error: 
+19 | integer, target :: g(10,:)      ! this is not OK
+                          ^^^^
+Cannot mix explicit and deferred shape in declaration.
+
+cases/declarations.f90:24:27: error: 
+24 | integer, allocatable :: j(10,:)     ! not OK, see above
+                               ^^^^
+Cannot mix explicit and deferred shape in declaration.
+
+cases/declarations.f90:29:23: error: 
+29 | integer, pointer :: m(10, :)  ! not OK, pointer cannot have mixed shape
+                           ^^^^^
+Cannot mix explicit and deferred shape in declaration.
+
+cases/declarations.f90:32:10: error: 
+32 | integer, pointer, target :: n       ! not OK, pointer and target are mutually exclusive
+              ^^^^^^^
+Attributes 'pointer' and 'target' are incompatible.
+
+cases/declarations.f90:33:10: error: 
+33 | integer, pointer, allocatable :: o  ! not OK, pointer and allocatable are mutually exclusive
+              ^^^^^^^
+Attributes 'pointer' and 'allocatable' are incompatible.

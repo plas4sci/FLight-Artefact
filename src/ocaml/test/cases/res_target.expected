@@ -1,0 +1,4 @@
+cases/res_target.f90:7:18: error: 
+7 |         integer, target :: p(3)
+                     ^^^^^^
+Invalid attribute for result: target

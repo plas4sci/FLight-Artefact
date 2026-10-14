@@ -1,0 +1,2 @@
+Flight programs do not allow for implicit typing.
+Every flight program needs to include 'implicit none'.

@@ -1,0 +1,4 @@
+cases/mixed_shape.f90:3:27: error: 
+3 |     integer, pointer :: x(1,:)
+                              ^^^
+Cannot mix explicit and deferred shape in declaration.

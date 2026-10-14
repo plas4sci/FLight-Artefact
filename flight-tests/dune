@@ -1,0 +1,19 @@
+(rule
+ (alias runtest)
+ (deps
+  compare.sh
+  (env_var FC)
+  (glob_files ok/*.f90)
+  %{bin:flight})
+ (action
+  (run bash %{dep:compare.sh} %{bin:flight} ok 10)))
+
+(rule
+ (alias runtest)
+ (deps
+  compare.sh
+  (env_var FC)
+  (glob_files generated/*.f90)
+  %{bin:flight})
+ (action
+  (run bash %{dep:compare.sh} %{bin:flight} generated 60)))

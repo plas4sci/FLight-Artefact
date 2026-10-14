@@ -1,0 +1,4 @@
+cases/res_pointer.f90:7:18: error: 
+7 |         integer, pointer :: p(:)
+                     ^^^^^^^
+Invalid attribute for result: pointer
