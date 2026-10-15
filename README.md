@@ -32,6 +32,12 @@ where `COMMAND` is one of the following:
 - `print`: same as check, but pretty-prints the parse-tree to stdout
 - `run`: run the interpreter on the given file. Takes an optional parameter `--fuel=....` (default 1000)
 
+If the `flight` executable is not found, it might be that the local opam switch is not activated:
+
+```bash
+eval $(opam env)
+```
+
 ## Running the validation suite
 
 `make compare-tests` runs both `gfortran` and `flight` on the tests in `/flight-tests/ok/` and `/flight-tests/generated/` and reports any discrepancies between their outputs.
